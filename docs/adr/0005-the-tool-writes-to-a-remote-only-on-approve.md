@@ -2,11 +2,11 @@
 
 Local Review exists so a change can be reviewed before anything is pushed. **Approve** is the one
 and only act that touches a remote: it pushes **Head** to `origin` and hands the human GitHub's
-compare URL so they write the title and description themselves. **Fix comments** never pushes, and
-nothing in the tool ever calls the GitHub API to open a pull request.
+compare URL so they write the title and description themselves. **Fix review comments** never
+pushes, and nothing in the tool ever calls the GitHub API to open a pull request.
 
 **Approve cannot fail.** The review is approved, the output is emitted, and the push is attempted —
-its result is reported honestly in the outcome line (`approved; branch pushed to origin`,
+its result is reported honestly in the **Outcome** line (`approved; branch pushed to origin`,
 `approved; push refused (non-fast-forward)`, `approved; no remote configured`). We never force.
 
 ## Considered options
