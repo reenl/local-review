@@ -29,7 +29,9 @@ ADR, including this one.
 `mise run check` is the only definition of green: a task in this repo's `mise.toml`, not a global thing.
 CI installs mise and runs that task and no cargo command of its own. A pre-commit hook runs `lint`, a
 pre-push hook runs `check`. A step that needs code which does not exist yet is absent from the graph
-until the ticket that creates that code adds it, so a gate is never green by omission.
+until the ticket that creates that code adds it, so a gate is never green by omission — and the gate
+names the crates it judges (`--workspace`) rather than leaving the selection to cargo, because cargo's
+selection is set to favour the application (ADR-0011).
 
 ## Considered options
 
@@ -39,6 +41,15 @@ until the ticket that creates that code adds it, so a gate is never green by omi
   code the illustration, in a tool whose whole purpose is that the human reads the code.
 - **`clippy::missing_docs_in_private_items` as a marker of seriousness** — rejected: it is the exact
   inverse of the rule, and it is switched off in the deny-list for that reason.
+- **`clippy::missing_errors_doc` and `clippy::missing_panics_doc` left on** — rejected: they are the same
+  inverse, and the collision it produces is not hypothetical. `pedantic` is denied, so the first
+  `pub fn … -> Result<_, _>` in a crate with a public API fails clippy until it carries a `/// # Errors`
+  section — which `comment-check` then fails as source comments. Measured both ways on the scaffold:
+  `docs for function returning Result missing # Errors section` with no doc, and `1 source comment(s)`
+  with the doc it asked for. A public function returning `Result` is what this repo's error standard
+  demands, so the deadlock lands on the first ticket that obeys it. Because Cargo refuses a per-crate
+  `[lints.clippy]` next to `[lints] workspace = true`, the only place to break it is the shared table,
+  where both now sit allowed beside `missing_docs_in_private_items`.
 - **A `grep`/`awk` scanner for comments** — rejected: `//` appears inside string literals this tool will
   build constantly (`https://github.com/…/compare…`), so a textual scan either false-positives on real
   code or grows exceptions, which is the thing being banned. `tools/comment-check` uses `rustc_lexer`,
@@ -69,6 +80,11 @@ until the ticket that creates that code adds it, so a gate is never green by omi
 
 - A function that needs explaining is a function whose name or shape is wrong. The fix is a rename, a
   smaller function, a type that carries the meaning, or an ADR.
+- A fallible public function is explained by its signature: the `Result` is the narration, and the panic
+  paths worth documenting are the ones `unwrap_used`, `expect_used` and `indexing_slicing` already deny.
+  Where clippy wants a reason for a value that must be used, `#[must_use = "…"]` carries it — a lint
+  reason is one of the places this ADR says a justification belongs — and clippy itself refuses the bare
+  `#[must_use]` on a `Result` as redundant.
 - Generated code is never committed — protobuf Rust lands in `OUT_DIR`, the client's generated TypeScript
   in gitignored `frontend/src/gen/` — so the no-comment rule never has to reach around a code generator,
   and there is no exemption boundary to maintain. ESLint and prettier traverse the disk rather than git,

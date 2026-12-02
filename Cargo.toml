@@ -1,5 +1,6 @@
 [workspace]
-members = ["tools/comment-check"]
+members = ["crates/review", "tools/comment-check"]
+default-members = ["crates/review"]
 resolver = "2"
 
 [workspace.lints.clippy]
@@ -13,3 +14,5 @@ dbg_macro = "deny"
 print_stdout = "deny"
 print_stderr = "deny"
 missing_docs_in_private_items = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
