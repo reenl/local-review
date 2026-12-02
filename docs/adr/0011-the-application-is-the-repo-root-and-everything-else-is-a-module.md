@@ -41,10 +41,11 @@ second call site is the same rule that stops a module becoming a crate.
 - The root package needs `[lints] workspace = true` like any other member. Measured: without it the
   deny-list reaches the application as warnings rather than denies — survivable only because the gate adds
   `-D warnings`, which is not something a gate should be load-bearing for.
-- A slice is a directory under `src/` named after a glossary noun. A second crate is a decision that
-  reopens this ADR, not a `mkdir`; a second application is out of this map's scope. This ADR settles how
-  many crates there are, not which nouns the slices are named after — that is the glossary's job, and the
-  job of the ticket that first needs the thing.
+- A slice is a directory under `src/` named after a glossary noun, with plumbing modules named after
+  their transport (`git.rs`, `http.rs`, `output.rs`, and the `cli` that is all three). Which slices exist
+  is the spec's decision, not this one's: #11 names `diff`, `review_session`, `protocol` and `cli`, and
+  the scaffold exists so those four have somewhere to land. A second *crate* is a decision that reopens
+  this ADR, not a `mkdir`; a second application is out of this map's scope.
 - **The crate's public surface is the product's contract; everything else is private.** `src/lib.rs`
   declares the slices with `mod`, not `pub mod`, and what `tests/` drives is the entry point — the thing
   that produces a document and an exit code, which is what ADR-0001 and ADR-0009 say the product *is*.

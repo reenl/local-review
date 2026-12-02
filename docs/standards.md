@@ -21,8 +21,9 @@ ticket that creates the client, so the gate is never green by omission.
 
 ```text
 Cargo.toml                        the application, and the lint table every crate shares
-src/<glossary noun>/                the domain slices, nouns from GLOSSARY.md
-src/main.rs                       the CLI entry point: thin, and the only place anyhow is allowed
+src/main.rs                       the entry point: thin, and the only place anyhow is allowed
+src/<noun>/                       a domain slice — #11 names four: diff, review_session, protocol, cli
+src/<noun>/git.rs                 libgit2 plumbing, private to the slice that owns the diff
 src/output.rs                     process streams, once something has to write to one
 tests/                            integration tests, named after glossary behaviour
 proto/                            the schema both sides generate from
@@ -33,9 +34,9 @@ tools/                            gate tooling: judged by the same table, judgin
 `cargo run` at the root runs `review` — cargo selects the root package, so nothing in the manifest has
 to say so. The gate's own commands say `--workspace`, because that same selection leaves `tools/`
 unjudged (ADR-0011). A command for a named crate says so with `-p`, as `mise run comments` does. This is
-a map of destinations, not an inventory: of the paths above, `src/<glossary noun>/`, `src/lib.rs` and
-`src/main.rs` exist today — `src/output.rs` arrives with the first thing that writes to a stream, `tests/`
-with the first test, `proto/` with the first message and `frontend/` with the client.
+a map of destinations, not an inventory: the tree today holds the four slices, `src/lib.rs` and
+`src/main.rs` — `src/output.rs` arrives with the first thing that writes to a stream, `tests/` with the
+first test, `proto/` with the first message and `frontend/` with the client.
 
 ## Write like this
 
