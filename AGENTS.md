@@ -4,9 +4,10 @@ A local, offline code review tool. `review` opens a browser UI over the diff bet
 and a **Head**, a human leaves comments line by line, and the finished review is written to
 stdout for an agent to act on — without pushing a branch or opening a pull request first.
 
-Use the vocabulary in `GLOSSARY.md`. **Review**, **Review session**, **Base**, **Head**, **Review
-comment**, **Line comment**, **File comment**, **Generic comment**, **Anchor**, **Side**, **Diff
-version** and **Outdated** are the names of things in this codebase, not descriptions of them. Bare
+Use the vocabulary in `GLOSSARY.md`. **Review**, **Review session**, **Base**, **Head**,
+**Outcome**, **Judgment**, **Approve**, **Fix review comments**, **Review comment**,
+**Line comment**, **File comment**, **Generic comment**, **Anchor**, **Side**, **Diff version**
+and **Outdated** are the names of things in this codebase, not descriptions of them. Bare
 **Comment** is avoided: it reads as a source comment, which ADR-0010 bans.
 
 ## Code standards
