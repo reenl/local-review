@@ -6,8 +6,9 @@ A **Review** ends in exactly one of four ways, and the exit code carries which: 
 words on the first line of the output, because an exit code alone is easy for an agent to misread.
 
 **Approve is the only act that authorises work** — filing tickets, shipping the change. **Interrupted**
-submits every captured **Comment** so no review work is lost, but it carries no verdict: the change is
-neither approved nor asked to be fixed, and the output says to run `review` again before acting.
+submits every captured **Review comment** so no review work is lost, but it carries no verdict: the
+change is neither approved nor asked to be fixed, and the output says to run `review` again before
+acting.
 
 ## Consequences
 

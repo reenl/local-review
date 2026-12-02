@@ -5,9 +5,9 @@ Rust computes the diff and every line number, and sends the frontend a protobuf 
 renders. It does not parse a patch, and it does not diff two texts.
 
 Line numbers are the identity of an **Anchor**. If the browser derived them independently, the server
-and the client could disagree about what line 42 is — and every comment, every **Outdated** judgment
-and every line of the review output inherits that disagreement. We'd rather have one place that
-decides.
+and the client could disagree about what line 42 is — and every **Review comment**, every **Outdated**
+judgment and every line of the review output inherits that disagreement. We'd rather have one place
+that decides.
 
 ## Considered options
 
