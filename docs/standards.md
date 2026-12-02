@@ -7,10 +7,10 @@ Usage only, rationale in ADR-0010.
 ```text
 mise run check           the whole gate; CI runs exactly this and nothing else
 mise run lint            format + lints + comment check — what pre-commit runs
-mise run build           cargo build --locked --workspace
 mise run test            cargo test --locked --workspace
 mise run clippy          cargo clippy --locked --workspace --all-targets -- -D warnings
 mise run comments        the ADR-0010 check on its own
+mise run build           cargo build --locked --workspace — the binary, not a gate step, not in `check`
 mise run install-hooks   once per clone: pre-commit runs lint, pre-push runs check
 ```
 
@@ -32,8 +32,10 @@ frontend/                             the client: src/ hand-written, src/gen/ ge
 
 `cargo run` at the root runs `review`: `default-members` selects it, and the gate's own commands say
 `--workspace` because that default would otherwise leave `tools/` unjudged (ADR-0011). A command for one
-named crate says so with `-p`, as `mise run comments` does. `proto/` and `frontend/` are where those
-tickets land, not yet in the tree.
+named crate says so with `-p`, as `mise run comments` does. This is a map of destinations, not an
+inventory: of the paths above, only the three slice directories under `crates/review/src/`, its `lib.rs`
+and `main.rs` exist today — `output.rs` arrives with the first thing that writes to a stream, `tests/`
+with the first test, `proto/` with the first message and `frontend/` with the client.
 
 ## Write like this
 

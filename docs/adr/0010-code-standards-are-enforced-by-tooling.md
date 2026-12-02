@@ -47,9 +47,9 @@ selection is set to favour the application (ADR-0011).
   section — which `comment-check` then fails as source comments. Measured both ways on the scaffold:
   `docs for function returning Result missing # Errors section` with no doc, and `1 source comment(s)`
   with the doc it asked for. A public function returning `Result` is what this repo's error standard
-  demands, so the deadlock lands on the first ticket that obeys it. Because Cargo refuses a per-crate
-  `[lints.clippy]` next to `[lints] workspace = true`, the only place to break it is the shared table,
-  where both now sit allowed beside `missing_docs_in_private_items`.
+  demands, so the deadlock lands on the first ticket that obeys it. There is no per-crate way out of it
+  (see *A lint table per crate* below), so the table itself carries the fix: both now sit allowed beside
+  `missing_docs_in_private_items`.
 - **A `grep`/`awk` scanner for comments** — rejected: `//` appears inside string literals this tool will
   build constantly (`https://github.com/…/compare…`), so a textual scan either false-positives on real
   code or grows exceptions, which is the thing being banned. `tools/comment-check` uses `rustc_lexer`,

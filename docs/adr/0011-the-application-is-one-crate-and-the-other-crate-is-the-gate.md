@@ -38,16 +38,23 @@ the whole argument for the workspace existing.
 ## Consequences
 
 - `default-members = ["crates/review"]` makes a bare `cargo run`, `cargo build` or `cargo test` at the
-  root mean the application and nothing else. Measured: with two members and `default-members` set, a
-  bare `cargo test` compiles `review` only and never builds `comment-check`, and bare `cargo clippy
-  --all-targets` prints `Checking review` and stops. The gate would then be green for the application
-  while `tools/` goes unjudged — green by omission, which ADR-0010 forbids — so the gate's own commands
-  name what they judge: `cargo clippy --locked --workspace --all-targets -- -D warnings` and
-  `cargo test --locked --workspace`. `cargo fmt` selects every member by itself and needs no flag.
-- Every member inherits the deny-list structurally: `[lints] workspace = true`, and Cargo refuses a local
-  `[lints.clippy]` alongside it (ADR-0010), so a second crate cannot soften the table for itself.
-- A slice is a directory under `crates/review/src/`. A second application crate is a decision that
-  reopens this ADR, not a `mkdir`.
+  root mean the application and nothing else. Measured with two members: bare `cargo clippy
+  --all-targets` prints `Checking review` and stops without ever compiling `comment-check`, and a bare
+  `cargo test` does the same. Clippy is where it bites — `tools/comment-check` is the only crate here
+  with real code in it — so the gate's own commands name what they judge: `cargo clippy --locked
+  --workspace --all-targets -- -D warnings` and `cargo test --locked --workspace`. A gate that left the
+  selection to cargo would be green for the application while `tools/` went unjudged, which ADR-0010
+  forbids. `cargo fmt` selects every member by itself and needs no flag.
+- Every member inherits the deny-list structurally, which is what makes a second crate safe to have: the
+  mechanism, and why no crate can soften the table for itself, are in ADR-0010.
+- A slice is a directory under `crates/review/src/` named after a glossary noun. A second application
+  crate is a decision that reopens this ADR, not a `mkdir`. This ADR settles how many crates there are;
+  it does not settle which nouns the slices are named after, which is the glossary's job and the job of
+  the ticket that first needs the thing.
+- The slices are `pub` in `crates/review`'s lib target and `main.rs` is a thin consumer of that lib,
+  because the integration tests the standards put in `crates/review/tests/` reach a slice exactly the way
+  any other consumer would. A slice's own plumbing stays private: `mod git` inside the slice, never
+  `pub mod git`.
 - A placeholder slice directory carries a `mod.rs` holding a single newline. A zero-byte `.rs` file fails
   `cargo fmt --check`: rustfmt normalises an empty file to one newline and reports the difference.
 - The client is a sibling of `crates/`, not a workspace member: npm is not in this workspace, and the
