@@ -45,6 +45,13 @@ second call site is the same rule that stops a module becoming a crate.
   reopens this ADR, not a `mkdir`; a second application is out of this map's scope. This ADR settles how
   many crates there are, not which nouns the slices are named after — that is the glossary's job, and the
   job of the ticket that first needs the thing.
+- This crate is the first public API in the repo, which makes one latent collision live rather than
+  theoretical: `pedantic` is denied, and `pedantic` contains `missing_errors_doc` and `missing_panics_doc`,
+  which demand a `/// # Errors` or `/// # Panics` section — the artefact ADR-0010 bans and `comment-check`
+  fails. Nothing in this crate trips either one, so **nothing is changed here**: the deny-list stays as
+  ADR-0010 describes it, and the ticket that first writes a fallible public function — `Resolving Base
+  when nobody names it` — is the one that changes the table, `docs/standards.md` and ADR-0010 in its own
+  PR, which is the route ADR-0010 already prescribes. A standard is not amended for a probe function.
 - The slices are `pub` in the crate's lib target and `main.rs` is a thin consumer of that lib, because the
   integration tests the standards put in `tests/` reach a slice exactly the way any other consumer would.
   A slice's own plumbing stays private: `mod git` inside the slice, never `pub mod git`.

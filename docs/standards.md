@@ -63,10 +63,6 @@ A comment in a tracked source file. Unformatted code. Any clippy warning — inc
 root `Cargo.toml`: `all` and `pedantic` as groups, then `unwrap_used`, `expect_used`,
 `indexing_slicing`, `todo`, `dbg_macro`, `print_stdout`, `print_stderr`. A failing test.
 
-Three doc-*demanding* lints sit allowed in that same table — `missing_docs_in_private_items`,
-`missing_errors_doc`, `missing_panics_doc` — because what each of them asks for is a `///` section, which
-is the artefact ADR-0010 bans. The demands clippy makes instead are satisfiable in code: `#[must_use]`
-where a value must be used, `#[must_use = "…"]` where a bare one would be refused as redundant.
 
 `clippy` and `test` name `--workspace` rather than trusting cargo's crate selection.
 

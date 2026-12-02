@@ -41,15 +41,6 @@ selection is set to favour the application (ADR-0011).
   code the illustration, in a tool whose whole purpose is that the human reads the code.
 - **`clippy::missing_docs_in_private_items` as a marker of seriousness** — rejected: it is the exact
   inverse of the rule, and it is switched off in the deny-list for that reason.
-- **`clippy::missing_errors_doc` and `clippy::missing_panics_doc` left on** — rejected: they are the same
-  inverse, and the collision it produces is not hypothetical. `pedantic` is denied, so the first
-  `pub fn … -> Result<_, _>` in a crate with a public API fails clippy until it carries a `/// # Errors`
-  section — which `comment-check` then fails as source comments. Measured both ways on the scaffold:
-  `docs for function returning Result missing # Errors section` with no doc, and `1 source comment(s)`
-  with the doc it asked for. A public function returning `Result` is what this repo's error standard
-  demands, so the deadlock lands on the first ticket that obeys it. There is no per-crate way out of it
-  (see *A lint table per crate* below), so the table itself carries the fix: both now sit allowed beside
-  `missing_docs_in_private_items`.
 - **A `grep`/`awk` scanner for comments** — rejected: `//` appears inside string literals this tool will
   build constantly (`https://github.com/…/compare…`), so a textual scan either false-positives on real
   code or grows exceptions, which is the thing being banned. `tools/comment-check` uses `rustc_lexer`,
@@ -80,11 +71,6 @@ selection is set to favour the application (ADR-0011).
 
 - A function that needs explaining is a function whose name or shape is wrong. The fix is a rename, a
   smaller function, a type that carries the meaning, or an ADR.
-- A fallible public function is explained by its signature: the `Result` is the narration, and the panic
-  paths worth documenting are the ones `unwrap_used`, `expect_used` and `indexing_slicing` already deny.
-  Where clippy wants a reason for a value that must be used, `#[must_use = "…"]` carries it — a lint
-  reason is one of the places this ADR says a justification belongs — and clippy itself refuses the bare
-  `#[must_use]` on a `Result` as redundant.
 - Generated code is never committed — protobuf Rust lands in `OUT_DIR`, the client's generated TypeScript
   in gitignored `frontend/src/gen/` — so the no-comment rule never has to reach around a code generator,
   and there is no exemption boundary to maintain. ESLint and prettier traverse the disk rather than git,
