@@ -34,6 +34,17 @@ fn check(path: &str, text: &str) -> usize {
     found
 }
 
+const TEMPLATE_COMMENT: &str = "<!--";
+
+fn check_template(path: &str, text: &str) -> usize {
+    let mut found = 0;
+    for (offset, _) in text.match_indices(TEMPLATE_COMMENT) {
+        report(path, text, offset, "template comment");
+        found += 1;
+    }
+    found
+}
+
 fn tracked_paths(suffix: &str) -> Vec<String> {
     let Ok(output) = Command::new("git").args(["ls-files", "-z"]).output() else {
         writeln!(std::io::stderr(), "comment-check: git ls-files failed").unwrap_or_default();
@@ -54,6 +65,17 @@ fn main() {
             std::process::exit(1);
         };
         found += check(&path, &text);
+    }
+    let templates = tracked_paths(".vue")
+        .into_iter()
+        .chain(tracked_paths(".html"))
+        .filter(|path| !path.starts_with("frontend/src/gen/"));
+    for path in templates {
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            writeln!(std::io::stderr(), "comment-check: cannot read {path}").unwrap_or_default();
+            std::process::exit(1);
+        };
+        found += check_template(&path, &text);
     }
     if found > 0 {
         writeln!(

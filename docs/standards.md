@@ -6,16 +6,21 @@ Usage only, rationale in ADR-0010.
 
 ```text
 mise run check           the whole gate; CI runs exactly this and nothing else
-mise run lint            format + lints + comment check — what pre-commit runs
-mise run test            cargo test --locked --workspace
+mise run lint            format + lints + comment check + the client's lint, typecheck and format — what pre-commit runs
+mise run test            the client's tests, then cargo test --locked --workspace
 mise run clippy          cargo clippy --locked --workspace --all-targets -- -D warnings
-mise run comments        the ADR-0010 check on its own
-mise run build           cargo build --locked --workspace — the binary, not a gate step, not in `check`
+mise run comments        the ADR-0010 check on its own — .rs by rustc's lexer, .vue and .html by template comment
+mise run build           the client, then cargo build --locked --workspace — the binary, not a gate step, not in `check`
+mise run "client:test"   vitest against the client's own components
+mise run "client:gen"    protoc + ts-proto into frontend/src/gen, which is gitignored
+mise run "client:build"  vite build into frontend/dist, the assets the binary serves
+mise run dev             vite build --watch beside cargo run: the debug binary reads frontend/dist from disk
 mise run install-hooks   once per clone: pre-commit runs lint, pre-push runs check
 ```
 
-Every step is a task in this repo's `mise.toml`. A step that needs the client joins `lint` on the
-ticket that creates the client, so the gate is never green by omission.
+Every step is a task in this repo's `mise.toml`, which also pins `node` and `protobuf` so a clean clone
+has the toolchain the gate assumes. A step that needs the client joins `lint` on the ticket that creates
+the client, so the gate is never green by omission.
 
 ## Where it goes
 
@@ -35,7 +40,7 @@ tools/                            gate tooling: judged by the same table, judgin
 to say so. The gate's own commands say `--workspace`, because that same selection leaves `tools/`
 unjudged (ADR-0011). A command for a named crate says so with `-p`, as `mise run comments` does. This is
 a map of destinations, not an inventory: the tree today holds the four slices, `src/lib.rs`, `src/main.rs`,
-`src/output.rs` and two tests — `proto/` arrives with the first message and `frontend/` with the client.
+`src/output.rs`, `proto/review.v1.proto`, `frontend/` and the tests named after glossary behaviour.
 
 ## Write like this
 
