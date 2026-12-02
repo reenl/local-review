@@ -49,6 +49,10 @@ with the first test, `proto/` with the first message and `frontend/` with the cl
 - **Vertical domain slices**: `src/<glossary noun>/`, nouns from `GLOSSARY.md`. A glossary noun owns
   behaviour; a module named after a transport (`git.rs`, `http.rs`, `output.rs`) is plumbing. `git.rs`
   stays private to the slice that owns the diff.
+- **Nothing is public that the product is not.** Slices are `mod` in `src/lib.rs`, not `pub mod`; the
+  crate's public surface is the entry point that produces the document and the exit code, and `tests/`
+  drive the product through it. Measured, and the reason: clippy's doc-demanding lints reach
+  crate-reachable items only, and what they demand is the comment ADR-0010 bans (ADR-0011).
 - **No abstraction until there is a second call site.**
 - **Output goes through `OutputWriter`** in `src/output.rs` — real implementation plus a test double, so
   no test captures stdout. Stderr has the same shape.
