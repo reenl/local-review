@@ -4,6 +4,7 @@ use axum::http::HeaderValue;
 use futures_util::SinkExt;
 use futures_util::StreamExt;
 use prost::Message as _;
+use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::time::interval;
 
@@ -12,21 +13,22 @@ use crate::protocol::DiffVersionOffer;
 pub const MAX_PUSHED_MESSAGE_BYTES: usize = 64 * 1024;
 const LIVENESS_PING_INTERVAL: Duration = Duration::from_secs(5);
 
-pub fn handshake_is_ours(origin: Option<&HeaderValue>, review_origin: &str) -> bool {
+pub fn handshake_is_ours(origin: Option<&HeaderValue>, address: SocketAddr) -> bool {
+    let accepted = review_origins(address);
     match origin {
         None => true,
         Some(value) => match value.to_str() {
-            Ok(text) => text == review_origin || text == same_page_at_localhost(review_origin),
+            Ok(text) => accepted.iter().any(|candidate| candidate == text),
             Err(_not_readable_as_text) => false,
         },
     }
 }
 
-fn same_page_at_localhost(review_origin: &str) -> String {
-    match review_origin.strip_prefix("http://127.0.0.1:") {
-        Some(port) => format!("http://localhost:{port}"),
-        None => review_origin.to_owned(),
-    }
+fn review_origins(address: SocketAddr) -> [String; 2] {
+    [
+        format!("http://{address}"),
+        format!("http://localhost:{}", address.port()),
+    ]
 }
 
 pub async fn carry(socket: WebSocket, offer: DiffVersionOffer) {

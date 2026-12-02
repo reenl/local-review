@@ -20,7 +20,7 @@ use crate::protocol::ws;
 use crate::review_session::ReviewSession;
 use crate::review_session::VersionSelector;
 
-pub const PROTOBUF_CONTENT_TYPE: &str = "application/x-protobuf";
+pub(crate) const PROTOBUF_CONTENT_TYPE: &str = "application/x-protobuf";
 const LOCALHOST: &str = "127.0.0.1:0";
 
 pub fn bind() -> std::io::Result<(TcpListener, SocketAddr)> {
@@ -76,7 +76,7 @@ async fn accept_websocket(
     headers: HeaderMap,
     State(session): State<Arc<ReviewSession>>,
 ) -> Response {
-    if !ws::handshake_is_ours(headers.get("origin"), session.review_origin()) {
+    if !ws::handshake_is_ours(headers.get("origin"), session.address()) {
         return StatusCode::FORBIDDEN.into_response();
     }
     upgrade

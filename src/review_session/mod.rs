@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::net::SocketAddr;
 
 use crate::diff::two_file_fixture;
 use crate::protocol::DiffVersion;
@@ -30,18 +31,18 @@ impl VersionSelector {
 pub struct ReviewSession {
     latest: i32,
     pair: ReviewPair,
-    review_origin: String,
+    address: SocketAddr,
     versions: BTreeMap<i32, DiffVersion>,
 }
 
 impl ReviewSession {
-    pub fn start(pair: ReviewPair, address: &str) -> Self {
+    pub fn start(pair: ReviewPair, address: SocketAddr) -> Self {
         let mut versions = BTreeMap::new();
         versions.insert(1, two_file_fixture(1));
         Self {
             latest: 1,
             pair,
-            review_origin: format!("http://{address}"),
+            address,
             versions,
         }
     }
@@ -50,8 +51,12 @@ impl ReviewSession {
         format!("Reviewing {}...{}", self.pair.base, self.pair.head)
     }
 
-    pub fn review_origin(&self) -> &str {
-        &self.review_origin
+    pub fn address(&self) -> SocketAddr {
+        self.address
+    }
+
+    pub fn review_origin(&self) -> String {
+        format!("http://{}", self.address)
     }
 
     pub fn offer_of_latest(&self) -> DiffVersionOffer {

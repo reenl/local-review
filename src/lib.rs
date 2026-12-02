@@ -15,5 +15,4 @@ pub use protocol::DiffFile;
 pub use protocol::DiffVersion;
 pub use protocol::DiffVersionOffer;
 pub use protocol::MAX_PUSHED_MESSAGE_BYTES;
-pub use protocol::PROTOBUF_CONTENT_TYPE;
 pub use protocol::Side;

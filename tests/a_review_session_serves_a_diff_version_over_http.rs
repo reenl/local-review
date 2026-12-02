@@ -1,11 +1,11 @@
+#[path = "common/diff_version.rs"]
+mod diff_version;
 #[path = "common/review.rs"]
 mod harness;
 #[path = "common/response.rs"]
 mod response;
 
-use prost::Message;
 use review::DiffFile;
-use review::DiffVersion;
 use review::Side;
 use std::error::Error;
 
@@ -16,14 +16,8 @@ fn a_review_session_serves_a_diff_version_over_http() -> TestResult {
     let temporary = tempfile::tempdir()?;
     let (mut review, _startup) = harness::start(&["--no-open"], temporary.path(), None)?;
 
-    let response = reqwest::blocking::Client::new()
-        .get(format!("{}/api/diff-version/latest", review.origin))
-        .send()?;
-    assert_eq!(response.status().as_u16(), 200);
-    let content_type = response::content_type(&response);
-    let version = DiffVersion::decode(response.bytes()?)?;
+    let version = diff_version::fetch_diff_version(&review.origin, "latest")?;
 
-    assert_eq!(content_type, "application/x-protobuf");
     assert_eq!(version.number, 1);
     assert_eq!(version.files.len(), 2);
 

@@ -4,7 +4,6 @@ mod harness;
 mod socket;
 
 use std::error::Error;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::error::Error as WebSocketError;
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -20,12 +19,7 @@ fn handshake_status(url: &str, origin: Option<&str>) -> Result<u16, Box<dyn Erro
         .enable_all()
         .build()?;
     runtime.block_on(async move {
-        let mut request = url.into_client_request()?;
-        if let Some(origin) = origin {
-            request
-                .headers_mut()
-                .insert("origin", origin.to_owned().parse()?);
-        }
+        let request = socket::handshake_request(url, origin)?;
         match tokio_tungstenite::connect_async_with_config(
             request,
             Some(socket::client_limits()),

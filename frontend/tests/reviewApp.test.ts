@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from 'vue';
+import { createApp, nextTick } from 'vue';
 import App from '../src/App.vue';
 import { DiffVersion, DiffVersionOffer, Side } from '../src/gen/review.v1';
 import { FakeSocket, lastOpenedSocket, socketFrame } from './fakeSocket';
@@ -43,8 +43,10 @@ function mountReviewPage(): HTMLElement {
   return host;
 }
 
-function settled(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 20));
+async function openReviewPage(): Promise<HTMLElement> {
+  const host = mountReviewPage();
+  await vi.waitFor(() => expect(host.textContent).toContain('notes/version-1.md'));
+  return host;
 }
 
 describe('the page a Review session opens', () => {
@@ -56,30 +58,30 @@ describe('the page a Review session opens', () => {
   });
 
   it('shows the Diff version it fetched from the Review session', async () => {
-    const host = mountReviewPage();
-    await vi.waitFor(() => expect(host.textContent).toContain('notes/version-1.md'));
+    const host = await openReviewPage();
     expect(requested.selectors).toEqual(['latest']);
+    expect(host.textContent).toContain('line 1');
   });
 
-  it('moves to the Diff version the Review session offers', async () => {
-    const host = mountReviewPage();
-    await vi.waitFor(() => expect(host.textContent).toContain('notes/version-1.md'));
+  it('banners a newer Diff version and never redraws what it shows', async () => {
+    const host = await openReviewPage();
 
     lastOpenedSocket().push(socketFrame(DiffVersionOffer.encode({ number: 2 }).finish()));
+    await nextTick();
 
-    await vi.waitFor(() => expect(host.textContent).toContain('notes/version-2.md'));
-    expect(host.textContent).toContain('Diff version 2');
-    expect(requested.selectors).toEqual(['latest', '2']);
+    expect(host.textContent).toContain('A newer Diff version is available: 2');
+    expect(host.textContent).toContain('notes/version-1.md');
+    expect(host.textContent).not.toContain('notes/version-2.md');
+    expect(requested.selectors).toEqual(['latest']);
   });
 
-  it('ignores an offer for the Diff version it already shows', async () => {
-    const host = mountReviewPage();
-    await vi.waitFor(() => expect(host.textContent).toContain('notes/version-1.md'));
+  it('banners nothing when the offer is the Diff version it already shows', async () => {
+    const host = await openReviewPage();
 
     lastOpenedSocket().push(socketFrame(DiffVersionOffer.encode({ number: 1 }).finish()));
-    await settled();
+    await nextTick();
 
+    expect(host.textContent).not.toContain('newer Diff version');
     expect(requested.selectors).toEqual(['latest']);
-    expect(host.textContent).not.toContain('Diff version 1');
   });
 });

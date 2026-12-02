@@ -46,13 +46,14 @@ fn open_review_session(
         errors.write_error_line("review could not open a port on 127.0.0.1");
         return ExitCode::FAILURE;
     };
-    let session = Arc::new(ReviewSession::start(invocation.pair, &address.to_string()));
+    let session = Arc::new(ReviewSession::start(invocation.pair, address));
     let open_browser = invocation.open_browser;
     let announce = |session: &ReviewSession| {
+        let origin = session.review_origin();
         output.write_line(&session.announcement());
-        output.write_line(&format!("Review open at {}", session.review_origin()));
+        output.write_line(&format!("Review open at {origin}"));
         if open_browser {
-            ask_the_desktop_to_open(session.review_origin());
+            ask_the_desktop_to_open(&origin);
         }
     };
     match protocol::serve(listener, session, announce) {

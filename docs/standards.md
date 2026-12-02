@@ -9,7 +9,8 @@ mise run check           the whole gate; CI runs exactly this and nothing else
 mise run lint            format + lints + comment check + the client's lint, typecheck and format — what pre-commit runs
 mise run test            the client's tests, then cargo test --locked --workspace
 mise run clippy          cargo clippy --locked --workspace --all-targets -- -D warnings
-mise run comments        the ADR-0010 check on its own — .rs by rustc's lexer, .vue and .html by template comment
+mise run comments        the ADR-0010 check on its own — .rs by rustc's lexer, .vue and .html by template
+                         comment, over tracked files and untracked ones git is not ignoring
 mise run build           the client, then cargo build --locked --workspace — the binary, not a gate step, not in `check`
 mise run "client:test"   vitest against the client's own components
 mise run "client:gen"    protoc + ts-proto into frontend/src/gen, which is gitignored
@@ -78,9 +79,10 @@ root `Cargo.toml`: `all` and `pedantic` as groups, then `unwrap_used`, `expect_u
 `clippy` and `test` name `--workspace` rather than trusting cargo's crate selection.
 
 `rustfmt.toml` pins `edition = "2024"`, `style_edition = "2024"` and `max_width = 100`. No crate may
-relax the lint levels, and there is no way to suppress the comment checks. The one relaxation in the repo
-is `src/protocol/generated.rs`, which allows the two lints `prost-build`'s own output trips (ADR-0013);
-the list is measured against clippy, and an allow anywhere else reopens that ADR.
+relax the lint levels, and there is no way to suppress the comment checks. The shared table itself allows
+`missing_docs_in_private_items` (ADR-0010); below it the only relaxation is `src/protocol/generated.rs`,
+which allows the two lints `prost-build`'s own output trips (ADR-0013); the list is measured against
+clippy, and an allow anywhere else reopens that ADR.
 
 ## Changing a standard
 
