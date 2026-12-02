@@ -1,0 +1,20 @@
+[tasks.fmt-check]
+run = "cargo fmt --check"
+
+[tasks.clippy]
+run = "cargo clippy --locked --all-targets -- -D warnings"
+
+[tasks.comments]
+run = "cargo run --locked -p comment-check"
+
+[tasks.lint]
+depends = ["fmt-check", "clippy", "comments"]
+
+[tasks.test]
+run = "cargo test --locked"
+
+[tasks.check]
+depends = ["lint", "test"]
+
+[tasks.install-hooks]
+run = "git config core.hooksPath .githooks"
