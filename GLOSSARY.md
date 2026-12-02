@@ -42,12 +42,12 @@ A **Review session** that ended with no **Terminal act** and no **Comment**: nob
 _Avoid_: Cancelled, timed out
 
 **Interrupted**:
-A **Review session** ended by a lost connection rather than a **Terminal act**. Its **Comment**s are
-recorded, but it carries no verdict — the change is neither approved nor rejected.
+A **Review session** ended by a lost connection rather than a **Terminal act**. Its **Review
+comment**s are recorded, but it carries no verdict — the change is neither approved nor rejected.
 _Avoid_: Disconnected, dropped, abandoned
 
 **Anchor**:
-The coordinates a **Comment** is attached to: a file path, a **Side**, and a line range on that
+The coordinates a **Review comment** is attached to: a file path, a **Side**, and a line range on that
 **Side**. An anchor is never moved once written.
 _Avoid_: Position, target, location
 
@@ -58,29 +58,32 @@ _Avoid_: Left/right pane, old/new column
 
 **Diff version**:
 A recorded state of a **Review**'s diff within its **Review session**, numbered from the first
-rendering onward. A **Comment** belongs to the version it was written against.
+rendering onward. A **Review comment** belongs to the version it was written against.
 _Avoid_: Revision, snapshot, patch set
 
 **Outdated**:
-A state of a **Comment**, not a kind of it: the code it was anchored to no longer matches the
+A state of a **Review comment**, not a kind of it: the code it was anchored to no longer matches the
 current diff — because the line moved, was deleted, or the commit it was written against was
 superseded.
 _Avoid_: Stale, orphaned, resolved
 
-**Comment**:
+**Review comment**:
 A reviewer's note recorded during a **Review session**. Three kinds: **Line comment**, **File
-comment**, **Review comment**.
-_Avoid_: Annotation, note, remark, feedback, thread
+comment**, **Generic comment**.
+_Avoid_: Comment, Annotation, note, remark, feedback, thread
+
+Bare **Comment** is not this repo's word for a reviewer's note: the word belongs to a source comment,
+which ADR-0010 bans. Name the kind, or say **Review comment**.
 
 **Line comment**:
-A **Comment** attached to a range of consecutive lines on one side of a file — the **Head** side
+A **Review comment** attached to a range of consecutive lines on one side of a file — the **Head** side
 (current code) or the **Base** side (code the change removed).
 _Avoid_: Inline comment, diff comment
 
 **File comment**:
-A **Comment** about a file as a whole, with no line range.
+A **Review comment** about a file as a whole, with no line range.
 _Avoid_: File-level review
 
-**Review comment**:
-A **Comment** about the **Review** itself, with no file and no line.
-_Avoid_: General comment, summary comment
+**Generic comment**:
+A **Review comment** about the **Review** itself, with no file and no line.
+_Avoid_: Review comment, General comment, summary comment, Global comment

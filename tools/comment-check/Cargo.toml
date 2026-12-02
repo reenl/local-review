@@ -1,0 +1,11 @@
+[package]
+name = "comment-check"
+version = "0.1.0"
+edition = "2024"
+description = "Gate tool: fails when a tracked .rs file contains a source comment (ADR-0010)"
+
+[dependencies]
+rustc_lexer = "0.1"
+
+[lints]
+workspace = true
