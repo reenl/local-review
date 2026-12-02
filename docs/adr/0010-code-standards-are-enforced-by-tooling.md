@@ -1,7 +1,7 @@
 # Code standards are enforced by tooling, and source comments are banned
 
-Two halves of one decision. **What counts as a standard in this repo is what a program fails on**, and
-the biggest thing those programs fail on is **a comment in the source**.
+A standard in this repo is whatever a program fails on. The one that matters most is that the source
+carries no comments.
 
 ## No source comments
 
