@@ -6,13 +6,12 @@ exists, and before anyone else has to see it.
 ## Language
 
 **Review**:
-A human's line-by-line judgement of the change between a **Base** and a **Head**, made in the
+A human's line-by-line judgment of the change between a **Base** and a **Head**, made in the
 context of the files as they stand at **Head**.
 _Avoid_: Code review, PR review, audit
 
 **Review session**:
-One sitting of a **Review** — opened by running the tool, ended by a **Terminal act** or by losing
-the connection.
+One sitting of a **Review** — opened by running the tool, ended by one **Outcome**.
 _Avoid_: Run, instance, review window
 
 **Base**:
@@ -23,27 +22,32 @@ _Avoid_: Target branch, main branch, upstream
 The ref that carries the change under review.
 _Avoid_: Source branch, feature branch, working branch
 
-**Terminal act**:
-The act a human takes to end a **Review session**: **Approve** or **Fix comments**. A session can
-also end with no **Terminal act** at all — see **Abandoned** and **Interrupted**.
-_Avoid_: Submit, finish, close, verdict
+**Outcome**:
+How a **Review session** ended: **Approve**, **Fix review comments**, **Interrupted** or **Abandoned**.
+Only the two that are a **Judgment** decide what happens to the change.
+_Avoid_: Result, status, exit code
+
+**Judgment**:
+The act a human takes to end a **Review session**: **Approve** or **Fix review comments**. A session can
+also end with no **Judgment** at all — see **Abandoned** and **Interrupted**.
+_Avoid_: Terminal act, Submit, finish, close, verdict
 
 **Approve**:
-A **Terminal act** accepting the change as it stands: every **Comment** becomes follow-up work rather
+A **Judgment** accepting the change as it stands: every **Review comment** becomes follow-up work rather
 than a demand on this branch.
 _Avoid_: Approve pull request, LGTM, merge, ship
 
-**Fix comments**:
-A **Terminal act** requiring the agent to revise **Head** before the change is acceptable.
-_Avoid_: Request changes, reject, block
+**Fix review comments**:
+A **Judgment** requiring the agent to revise **Head** before the change is acceptable.
+_Avoid_: Fix comments, Request changes, reject, block
 
 **Abandoned**:
-A **Review session** that ended with no **Terminal act** and no **Comment**: nobody reviewed it.
+A **Review session** that ended with no **Judgment** and no **Review comment**: nobody reviewed it.
 _Avoid_: Cancelled, timed out
 
 **Interrupted**:
-A **Review session** ended by a lost connection rather than a **Terminal act**. Its **Review
-comment**s are recorded, but it carries no verdict — the change is neither approved nor rejected.
+A **Review session** ended by a lost connection rather than a **Judgment**. Its **Review comment**s are
+recorded, but no **Judgment** was taken — the change is neither accepted nor sent back for revision.
 _Avoid_: Disconnected, dropped, abandoned
 
 **Anchor**:
