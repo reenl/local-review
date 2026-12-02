@@ -34,9 +34,8 @@ tools/                            gate tooling: judged by the same table, judgin
 `cargo run` at the root runs `review` — cargo selects the root package, so nothing in the manifest has
 to say so. The gate's own commands say `--workspace`, because that same selection leaves `tools/`
 unjudged (ADR-0011). A command for a named crate says so with `-p`, as `mise run comments` does. This is
-a map of destinations, not an inventory: the tree today holds the four slices, `src/lib.rs` and
-`src/main.rs` — `src/output.rs` arrives with the first thing that writes to a stream, `tests/` with the
-first test, `proto/` with the first message and `frontend/` with the client.
+a map of destinations, not an inventory: the tree today holds the four slices, `src/lib.rs`, `src/main.rs`,
+`src/output.rs` and two tests — `proto/` arrives with the first message and `frontend/` with the client.
 
 ## Write like this
 
@@ -59,8 +58,9 @@ first test, `proto/` with the first message and `frontend/` with the client.
   no test captures stdout. Stderr has the same shape.
 - **Errors**: `thiserror` domain errors per slice, `anyhow` only in `main.rs`.
 - **Tests**: integration tests in `tests/`, named after glossary behaviour —
-  `review_comment_anchor_never_moves.rs`, not `test_anchor.rs`. Test functions return
-  `Result<(), Box<dyn std::error::Error>>`; no `unwrap`, no `expect`.
+  `review_comment_anchor_never_moves.rs`, not `test_anchor.rs`. A test that can fail returns
+  `Result<(), Box<dyn std::error::Error>>` and uses `?`; one that cannot fail returns nothing, because
+  `unnecessary_wraps` refuses the wrapper. No `unwrap`, no `expect`, anywhere.
 
 ## What the gate rejects
 
