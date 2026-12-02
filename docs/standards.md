@@ -33,7 +33,9 @@ No `//`, `///`, `//!`, `/* … */` in tracked `.rs`, `.ts` and `.vue` files; no 
 - **Nothing generated is committed.** `prost-build` writes Rust into `OUT_DIR` and the crate pulls it
   in with `include!(concat!(env!("OUT_DIR"), …))`; the client's generated protobuf TypeScript is
   written to gitignored `frontend/src/gen/`. Generated code is comment-heavy by construction, and this
-  rule never has to reach around a generator because there is no generated file in the repo.
+  rule never has to reach around a generator because there is no generated file in the repo. Note that
+  ESLint and prettier read the disk rather than git, so they get explicit `ignores` for those paths —
+  see the frontend section.
 - **The enforcers**: `tools/comment-check` (rustc's own lexer, `rustc_lexer`), a local ESLint rule,
   and one `rg` step for `<!--`.
 
@@ -301,6 +303,7 @@ import noComments from "./eslint-rules/no-comments.mjs";
 
 export default [
   {
+    ignores: ["dist/**", "src/gen/**"],
     files: ["**/*.ts", "**/*.vue"],
     plugins: { local: { rules: { "no-comments": noComments } } },
     rules: { "local/no-comments": "error" },
@@ -308,6 +311,11 @@ export default [
   },
 ];
 ```
+
+The `ignores` entry is load-bearing. ESLint and prettier walk the **disk**, not git, so generated
+TypeScript sitting in gitignored `frontend/src/gen/` would be linted by a rule that can never pass on
+it. `frontend/.prettierignore` carries the same two paths. The `rg` step needs no such entry: ripgrep
+already honours `.gitignore`.
 
 `frontend/package.json` devDependencies (versions as measured on this box): `eslint`,
 `vue-eslint-parser`, `@typescript-eslint/parser`, `typescript`, `eslint-plugin-vue`, `prettier`.
