@@ -2,7 +2,7 @@
 run = "cargo fmt --check"
 
 [tasks.clippy]
-run = "cargo clippy --locked --all-targets -- -D warnings"
+run = "cargo clippy --locked --workspace --all-targets -- -D warnings"
 
 [tasks.comments]
 run = "cargo run --locked -p comment-check"
@@ -10,8 +10,11 @@ run = "cargo run --locked -p comment-check"
 [tasks.lint]
 depends = ["fmt-check", "clippy", "comments"]
 
+[tasks.build]
+run = "cargo build --locked --workspace"
+
 [tasks.test]
-run = "cargo test --locked"
+run = "cargo test --locked --workspace"
 
 [tasks.check]
 depends = ["lint", "test"]

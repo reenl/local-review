@@ -29,7 +29,9 @@ ADR, including this one.
 `mise run check` is the only definition of green: a task in this repo's `mise.toml`, not a global thing.
 CI installs mise and runs that task and no cargo command of its own. A pre-commit hook runs `lint`, a
 pre-push hook runs `check`. A step that needs code which does not exist yet is absent from the graph
-until the ticket that creates that code adds it, so a gate is never green by omission.
+until the ticket that creates that code adds it, so a gate is never green by omission — and the gate
+names the crates it judges (`--workspace`) rather than leaving the selection to cargo, because cargo's
+selection is set to favour the application (ADR-0011).
 
 ## Considered options
 

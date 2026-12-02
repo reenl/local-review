@@ -7,13 +7,35 @@ Usage only, rationale in ADR-0010.
 ```text
 mise run check           the whole gate; CI runs exactly this and nothing else
 mise run lint            format + lints + comment check — what pre-commit runs
-mise run test            cargo test --locked
-mise run clippy          any single step on its own
+mise run test            cargo test --locked --workspace
+mise run clippy          cargo clippy --locked --workspace --all-targets -- -D warnings
+mise run comments        the ADR-0010 check on its own
+mise run build           cargo build --locked --workspace — the binary, not a gate step, not in `check`
 mise run install-hooks   once per clone: pre-commit runs lint, pre-push runs check
 ```
 
 Every step is a task in this repo's `mise.toml`. A step that needs the client joins `lint` on the
 ticket that creates the client, so the gate is never green by omission.
+
+## Where it goes
+
+```text
+Cargo.toml                        the application, and the lint table every crate shares
+src/main.rs                       the entry point: thin, and the only place anyhow is allowed
+src/<noun>/                       a domain slice — #11 names four: diff, review_session, protocol, cli
+src/<noun>/git.rs                 libgit2 plumbing, private to the slice that owns the diff
+src/output.rs                     process streams, once something has to write to one
+tests/                            integration tests, named after glossary behaviour
+proto/                            the schema both sides generate from
+frontend/                         the client: src/ hand-written, src/gen/ generated and gitignored
+tools/                            gate tooling: judged by the same table, judging the application
+```
+
+`cargo run` at the root runs `review` — cargo selects the root package, so nothing in the manifest has
+to say so. The gate's own commands say `--workspace`, because that same selection leaves `tools/`
+unjudged (ADR-0011). A command for a named crate says so with `-p`, as `mise run comments` does. This is
+a map of destinations, not an inventory: the tree today holds the four slices, `src/lib.rs`, `src/main.rs`,
+`src/output.rs` and two tests — `proto/` arrives with the first message and `frontend/` with the client.
 
 ## Write like this
 
@@ -27,19 +49,27 @@ ticket that creates the client, so the gate is never green by omission.
 - **Vertical domain slices**: `src/<glossary noun>/`, nouns from `GLOSSARY.md`. A glossary noun owns
   behaviour; a module named after a transport (`git.rs`, `http.rs`, `output.rs`) is plumbing. `git.rs`
   stays private to the slice that owns the diff.
+- **Nothing is public that the product is not.** Slices are `mod` in `src/lib.rs`, not `pub mod`; the
+  crate's public surface is the entry point that produces the document and the exit code, and `tests/`
+  drive the product through it. Measured, and the reason: clippy's doc-demanding lints reach
+  crate-reachable items only, and what they demand is the comment ADR-0010 bans (ADR-0011).
 - **No abstraction until there is a second call site.**
 - **Output goes through `OutputWriter`** in `src/output.rs` — real implementation plus a test double, so
   no test captures stdout. Stderr has the same shape.
 - **Errors**: `thiserror` domain errors per slice, `anyhow` only in `main.rs`.
 - **Tests**: integration tests in `tests/`, named after glossary behaviour —
-  `review_comment_anchor_never_moves.rs`, not `test_anchor.rs`. Test functions return
-  `Result<(), Box<dyn std::error::Error>>`; no `unwrap`, no `expect`.
+  `review_comment_anchor_never_moves.rs`, not `test_anchor.rs`. A test that can fail returns
+  `Result<(), Box<dyn std::error::Error>>` and uses `?`; one that cannot fail returns nothing, because
+  `unnecessary_wraps` refuses the wrapper. No `unwrap`, no `expect`, anywhere.
 
 ## What the gate rejects
 
 A comment in a tracked source file. Unformatted code. Any clippy warning — including the denies in the
 root `Cargo.toml`: `all` and `pedantic` as groups, then `unwrap_used`, `expect_used`,
 `indexing_slicing`, `todo`, `dbg_macro`, `print_stdout`, `print_stderr`. A failing test.
+
+
+`clippy` and `test` name `--workspace` rather than trusting cargo's crate selection.
 
 `rustfmt.toml` pins `edition = "2024"`, `style_edition = "2024"` and `max_width = 100`. No crate may
 relax the lint levels, and there is no way to suppress the comment checks.
