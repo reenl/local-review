@@ -1,6 +1,14 @@
+[package]
+name = "review"
+version = "0.1.0"
+edition = "2024"
+description = "Review a change while it is still local: the diff between Base and Head in a browser, review comments back on stdout"
+
+[lints]
+workspace = true
+
 [workspace]
-members = ["crates/review", "tools/comment-check"]
-default-members = ["crates/review"]
+members = ["tools/comment-check"]
 resolver = "2"
 
 [workspace.lints.clippy]
