@@ -1,6 +1,6 @@
 # Code Standards
 
-Usage only. The reasons — both halves, the comment ban and the gate — are ADR-0010.
+Usage only, rationale in ADR-0010.
 
 ## Run it
 
