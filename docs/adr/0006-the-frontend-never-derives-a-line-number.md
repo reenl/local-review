@@ -1,6 +1,6 @@
 # The frontend never derives a line number
 
-Rust computes the diff and every line number, and sends the frontend structured JSON: files, hunks,
+Rust computes the diff and every line number, and sends the frontend a protobuf payload: files, hunks,
 `old_line`/`new_line` per row, **Side**, and both file texts for on-demand context expansion. Vue
 renders. It does not parse a patch, and it does not diff two texts.
 
