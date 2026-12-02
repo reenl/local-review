@@ -1,9 +1,17 @@
-mod common;
+#[path = "common/review.rs"]
+mod harness;
 
 use reqwest::blocking::Client;
 use std::error::Error;
 
 type TestResult = Result<(), Box<dyn Error>>;
+
+const API_PATHS: [&str; 4] = [
+    "/api",
+    "/api/diff-version",
+    "/api/diff-version/0",
+    "/api/diff-version/nope",
+];
 
 fn header_names(client: &Client, origin: &str, path: &str) -> Result<Vec<String>, Box<dyn Error>> {
     let response = client.get(format!("{origin}{path}")).send()?;
@@ -17,7 +25,7 @@ fn header_names(client: &Client, origin: &str, path: &str) -> Result<Vec<String>
 #[test]
 fn the_api_serves_nothing_but_a_diff_version() -> TestResult {
     let temporary = tempfile::tempdir()?;
-    let mut review = common::start(&["--no-open"], temporary.path())?;
+    let (mut review, _) = harness::start(&["--no-open"], temporary.path(), None)?;
     let client = Client::new();
 
     let refused = client
@@ -27,12 +35,7 @@ fn the_api_serves_nothing_but_a_diff_version() -> TestResult {
         .send()?;
     assert_eq!(refused.status().as_u16(), 405);
 
-    for path in [
-        "/api",
-        "/api/diff-version",
-        "/api/diff-version/0",
-        "/api/diff-version/nope",
-    ] {
+    for path in API_PATHS {
         let response = client.get(format!("{}{path}", review.origin)).send()?;
         assert_eq!(response.status().as_u16(), 404, "{path} answered");
     }
@@ -45,7 +48,7 @@ fn the_api_serves_nothing_but_a_diff_version() -> TestResult {
 #[test]
 fn no_response_is_readable_from_a_page_that_is_not_the_reviews_own() -> TestResult {
     let temporary = tempfile::tempdir()?;
-    let mut review = common::start(&["--no-open"], temporary.path())?;
+    let (mut review, _) = harness::start(&["--no-open"], temporary.path(), None)?;
     let client = Client::new();
 
     for path in ["/", "/api/diff-version/latest"] {

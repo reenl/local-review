@@ -12,8 +12,6 @@ pub use output::RecordingWriter;
 pub use output::StderrWriter;
 pub use output::StdoutWriter;
 pub use protocol::DiffFile;
-pub use protocol::DiffHunk;
-pub use protocol::DiffRow;
 pub use protocol::DiffVersion;
 pub use protocol::DiffVersionOffer;
 pub use protocol::MAX_PUSHED_MESSAGE_BYTES;

@@ -82,7 +82,7 @@ async fn accept_websocket(
     upgrade
         .max_message_size(ws::MAX_PUSHED_MESSAGE_BYTES)
         .max_frame_size(ws::MAX_PUSHED_MESSAGE_BYTES)
-        .on_upgrade(ws::carry)
+        .on_upgrade(move |socket| ws::carry(socket, session.offer_of_latest()))
 }
 
 fn protobuf_body(bytes: &[u8]) -> Response {

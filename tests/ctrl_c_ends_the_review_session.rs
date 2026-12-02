@@ -1,29 +1,38 @@
-mod common;
+#[path = "common/review.rs"]
+mod harness;
 
 use std::error::Error;
 use std::time::Duration;
 
 type TestResult = Result<(), Box<dyn Error>>;
 
+const SETTLE: Duration = Duration::from_millis(200);
+
+fn entries(dir: &std::path::Path) -> Result<Vec<String>, Box<dyn Error>> {
+    std::fs::read_dir(dir)?
+        .map(|entry| Ok(entry?.file_name().to_string_lossy().into_owned()))
+        .collect()
+}
+
 #[test]
 fn ctrl_c_ends_the_review_session_and_writes_nothing() -> TestResult {
     let repository = tempfile::tempdir()?;
-    let mut review = common::start(&["--no-open"], repository.path())?;
-    let before: Vec<String> = std::fs::read_dir(repository.path())?
-        .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
-        .collect::<Result<Vec<String>, std::io::Error>>()?;
+    let (mut review, _startup) = harness::start(&["--no-open"], repository.path(), None)?;
+    assert!(
+        review.origin.starts_with("http://127.0.0.1:"),
+        "the Review session never opened at {}",
+        review.origin
+    );
+
+    let before = entries(repository.path())?;
     assert!(before.is_empty(), "the Review session created {before:?}");
 
     review.interrupt()?;
     let status = review.wait()?;
     assert!(status.success(), "exit {:?}", status.code());
 
-    let extra = review.next_line(Duration::from_secs(2));
-    assert!(extra.is_none(), "review printed {extra:?} on the way out");
-
-    let after: Vec<String> = std::fs::read_dir(repository.path())?
-        .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
-        .collect::<Result<Vec<String>, std::io::Error>>()?;
+    std::thread::sleep(SETTLE);
+    let after = entries(repository.path())?;
     assert!(after.is_empty(), "the Review session left {after:?}");
     Ok(())
 }

@@ -1,72 +1,63 @@
-mod common;
+#[path = "common/review.rs"]
+mod harness;
+#[path = "common/response.rs"]
+mod response;
 
 use prost::Message;
+use review::DiffFile;
 use review::DiffVersion;
 use review::Side;
 use std::error::Error;
 
 type TestResult = Result<(), Box<dyn Error>>;
 
-fn row(
-    old_line: Option<i32>,
-    new_line: Option<i32>,
-    side: Side,
-) -> (Option<i32>, Option<i32>, Side) {
-    (old_line, new_line, side)
-}
-
 #[test]
 fn a_review_session_serves_a_diff_version_over_http() -> TestResult {
     let temporary = tempfile::tempdir()?;
-    let mut review = common::start(&["--no-open"], temporary.path())?;
+    let (mut review, _startup) = harness::start(&["--no-open"], temporary.path(), None)?;
 
     let response = reqwest::blocking::Client::new()
         .get(format!("{}/api/diff-version/latest", review.origin))
         .send()?;
-    let content_type = response
-        .headers()
-        .get("content-type")
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or_default()
-        .to_owned();
-    let status = response.status().as_u16();
-    let body = response.bytes()?;
-    let version = DiffVersion::decode(body)?;
+    assert_eq!(response.status().as_u16(), 200);
+    let content_type = response::content_type(&response);
+    let version = DiffVersion::decode(response.bytes()?)?;
 
-    assert_eq!(status, 200);
     assert_eq!(content_type, "application/x-protobuf");
     assert_eq!(version.number, 1);
     assert_eq!(version.files.len(), 2);
 
-    let notes = version
+    let rows_of = |file: &DiffFile| -> Vec<(Option<i32>, Option<i32>, Side)> {
+        file.hunks
+            .iter()
+            .flat_map(|hunk| {
+                hunk.rows
+                    .iter()
+                    .map(|row| (row.old_line, row.new_line, row.side()))
+            })
+            .collect()
+    };
+
+    let planning = version
         .files
         .first()
         .ok_or("the Diff version carried no files")?;
-    assert_eq!(notes.path, "notes/planning.md");
-    let notes_rows: Vec<(Option<i32>, Option<i32>, Side)> = notes
-        .hunks
-        .iter()
-        .flat_map(|hunk| {
-            hunk.rows
-                .iter()
-                .map(|r| row(r.old_line, r.new_line, r.side()))
-        })
-        .collect();
+    assert_eq!(planning.path, "notes/planning.md");
     assert_eq!(
-        notes_rows,
+        rows_of(planning),
         vec![
-            row(Some(1), Some(1), Side::Head),
-            row(Some(2), None, Side::Base),
-            row(None, Some(2), Side::Head),
-            row(Some(3), Some(3), Side::Head),
+            (Some(1), Some(1), Side::Head),
+            (Some(2), None, Side::Base),
+            (None, Some(2), Side::Head),
+            (Some(3), Some(3), Side::Head),
         ]
     );
     assert_eq!(
-        notes.base_text,
+        planning.base_text,
         "# Planning\n- write the diff slice\n- review it\n"
     );
     assert_eq!(
-        notes.head_text,
+        planning.head_text,
         "# Planning\n- write the diff slice and the fixture\n- review it\n"
     );
 
@@ -75,21 +66,12 @@ fn a_review_session_serves_a_diff_version_over_http() -> TestResult {
         .get(1)
         .ok_or("the Diff version carried one file")?;
     assert_eq!(message.path, "src/message.rs");
-    let message_rows: Vec<(Option<i32>, Option<i32>, Side)> = message
-        .hunks
-        .iter()
-        .flat_map(|hunk| {
-            hunk.rows
-                .iter()
-                .map(|r| row(r.old_line, r.new_line, r.side()))
-        })
-        .collect();
     assert_eq!(
-        message_rows,
+        rows_of(message),
         vec![
-            row(None, Some(1), Side::Head),
-            row(None, Some(2), Side::Head),
-            row(None, Some(3), Side::Head),
+            (None, Some(1), Side::Head),
+            (None, Some(2), Side::Head),
+            (None, Some(3), Side::Head),
         ]
     );
     assert_eq!(message.base_text, "");

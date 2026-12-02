@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::diff::two_file_fixture;
 use crate::protocol::DiffVersion;
+use crate::protocol::DiffVersionOffer;
 
 pub struct ReviewPair {
     pub base: String,
@@ -49,12 +50,14 @@ impl ReviewSession {
         format!("Reviewing {}...{}", self.pair.base, self.pair.head)
     }
 
-    pub fn url(&self) -> String {
-        self.review_origin.clone()
-    }
-
     pub fn review_origin(&self) -> &str {
         &self.review_origin
+    }
+
+    pub fn offer_of_latest(&self) -> DiffVersionOffer {
+        DiffVersionOffer {
+            number: self.latest,
+        }
     }
 
     pub fn diff_version(&self, selector: VersionSelector) -> Option<&DiffVersion> {

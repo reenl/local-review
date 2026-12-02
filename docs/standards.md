@@ -32,6 +32,7 @@ src/<noun>/git.rs                 libgit2 plumbing, private to the slice that ow
 src/output.rs                     process streams, once something has to write to one
 tests/                            integration tests, named after glossary behaviour
 proto/                            the schema both sides generate from
+src/protocol/generated.rs         the include site for generated Rust: judged, and the repo's only allow
 frontend/                         the client: src/ hand-written, src/gen/ generated and gitignored
 tools/                            gate tooling: judged by the same table, judging the application
 ```
@@ -77,7 +78,9 @@ root `Cargo.toml`: `all` and `pedantic` as groups, then `unwrap_used`, `expect_u
 `clippy` and `test` name `--workspace` rather than trusting cargo's crate selection.
 
 `rustfmt.toml` pins `edition = "2024"`, `style_edition = "2024"` and `max_width = 100`. No crate may
-relax the lint levels, and there is no way to suppress the comment checks.
+relax the lint levels, and there is no way to suppress the comment checks. The one relaxation in the repo
+is `src/protocol/generated.rs`, which allows the two lints `prost-build`'s own output trips (ADR-0013);
+the list is measured against clippy, and an allow anywhere else reopens that ADR.
 
 ## Changing a standard
 

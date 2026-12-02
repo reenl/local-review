@@ -45,8 +45,16 @@ fn check_template(path: &str, text: &str) -> usize {
     found
 }
 
-fn tracked_paths(suffix: &str) -> Vec<String> {
-    let Ok(output) = Command::new("git").args(["ls-files", "-z"]).output() else {
+const GIT_PATHS: [&str; 5] = [
+    "ls-files",
+    "-z",
+    "--cached",
+    "--others",
+    "--exclude-standard",
+];
+
+fn judged_paths(suffix: &str) -> Vec<String> {
+    let Ok(output) = Command::new("git").args(GIT_PATHS).output() else {
         writeln!(std::io::stderr(), "comment-check: git ls-files failed").unwrap_or_default();
         std::process::exit(1);
     };
@@ -59,16 +67,16 @@ fn tracked_paths(suffix: &str) -> Vec<String> {
 
 fn main() {
     let mut found = 0;
-    for path in tracked_paths(".rs") {
+    for path in judged_paths(".rs") {
         let Ok(text) = std::fs::read_to_string(&path) else {
             writeln!(std::io::stderr(), "comment-check: cannot read {path}").unwrap_or_default();
             std::process::exit(1);
         };
         found += check(&path, &text);
     }
-    let templates = tracked_paths(".vue")
+    let templates = judged_paths(".vue")
         .into_iter()
-        .chain(tracked_paths(".html"))
+        .chain(judged_paths(".html"))
         .filter(|path| !path.starts_with("frontend/src/gen/"));
     for path in templates {
         let Ok(text) = std::fs::read_to_string(&path) else {
