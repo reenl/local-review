@@ -9,8 +9,8 @@ mise run check           the whole gate; CI runs exactly this and nothing else
 mise run lint            format + lints + comment check + the client's lint, typecheck and format — what pre-commit runs
 mise run test            the client's tests, then cargo test --locked --workspace
 mise run clippy          cargo clippy --locked --workspace --all-targets -- -D warnings
-mise run comments        the ADR-0010 check on its own — .rs by rustc's lexer, .vue and .html by template
-                         comment, over tracked files and untracked ones git is not ignoring
+mise run comments        the ADR-0010 check on .rs by rustc's lexer — tracked files, and untracked ones
+                         git is not ignoring
 mise run build           the client, then cargo build --locked --workspace — the binary, not a gate step, not in `check`
 mise run "client:test"   vitest against the client's own components
 mise run "client:gen"    protoc + ts-proto into frontend/src/gen, which is gitignored
@@ -46,9 +46,10 @@ a map of destinations, not an inventory: the tree today holds the four slices, `
 
 ## Write like this
 
-- **No source comments** (ADR-0010). No `//`, `///`, `//!` or `/* … */` in tracked `.rs`, `.ts` or
-  `.vue`; no `<!-- -->` in tracked `.vue` or `.html`. What a thing does is its signature, how is the
-  code, why is an ADR — so a justification belongs in a name, a type, a test or `docs/adr/`.
+- **No source comments** (ADR-0010). No `//`, `///`, `//!` or `/* … */` in tracked `.rs`, `.ts`, `.mjs`
+  or the script block of a `.vue`. The ban is what a parser reports as a comment, so template markup is
+  outside it. What a thing does is its signature, how is the code, why is an ADR — so a justification
+  belongs in a name, a type, a test or `docs/adr/`.
 - **Rust is the application, Vue + TypeScript is the client.** No domain logic in any other language.
   Shell is dev-environment plumbing: hooks, task bodies, CI steps.
 - **Nothing generated is committed.** Rust codegen lands in `OUT_DIR`, client codegen in gitignored
@@ -71,9 +72,10 @@ a map of destinations, not an inventory: the tree today holds the four slices, `
 
 ## What the gate rejects
 
-A comment in a tracked source file. Unformatted code. Any clippy warning — including the denies in the
-root `Cargo.toml`: `all` and `pedantic` as groups, then `unwrap_used`, `expect_used`,
-`indexing_slicing`, `todo`, `dbg_macro`, `print_stdout`, `print_stderr`. A failing test.
+A comment in a tracked source file: `.rs` through rustc's lexer in `comment-check`, `.ts`, `.mjs` and the
+script block of a `.vue` through the client's ESLint rule. Unformatted code. Any clippy warning —
+including the denies in the root `Cargo.toml`: `all` and `pedantic` as groups, then `unwrap_used`,
+`expect_used`, `indexing_slicing`, `todo`, `dbg_macro`, `print_stdout`, `print_stderr`. A failing test.
 
 
 `clippy` and `test` name `--workspace` rather than trusting cargo's crate selection.

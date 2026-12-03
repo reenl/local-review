@@ -78,9 +78,15 @@ selection is set to favour the application (ADR-0011).
 - Adding a check means editing `mise.toml`, not a document. A standard that cannot be expressed as a step
   is not adopted.
 - Enforcement is language-native wherever a native mechanism exists: prettier for client formatting, a
-  local ESLint rule because ESLint ships no built-in `no-comments` (checked on 9.39.5 and 10.16.0), a
-  separate step for `<!--` because `vue-eslint-parser` discards template comments entirely — neither
-  `ast.comments` nor a node, probed against `eslint-plugin-vue` 10.13.0 — and rustc's own lexer for Rust.
+  local ESLint rule because ESLint ships no built-in `no-comments` (checked on 9.39.5 and 10.16.0), and
+  rustc's own lexer for Rust. The ban is therefore what a parser reports as a comment.
+- **Template markup carries no ban.** `vue-eslint-parser` discards template comments entirely — neither
+  `ast.comments` nor a node, probed against `eslint-plugin-vue` 10.13.0, which ships no
+  `no-html-comments` rule — and ESLint parses no `.html`. A rule reading `sourceCode.getText()` does see
+  `<!--` at the right line, measured, and that is the reason not to: it is the textual scanner this ADR
+  already rejects for Rust, where `//` lives inside the string literals the code is full of. So `<!-- -->`
+  in a Vue template or in `frontend/index.html` is not a violation and nothing looks for one. If markup
+  ever needs the ban, it needs an HTML parser first, not a string scan.
 - Denying a lint group and an individual lint at the same priority is a hard error (`lint group all has
   the same priority (0) as a lint`), so the groups sit at `priority = -1` and the individual denies
   override them. Anyone editing the deny-list hits this immediately.
