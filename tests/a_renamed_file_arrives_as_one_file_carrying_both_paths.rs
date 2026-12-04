@@ -6,25 +6,15 @@ mod harness;
 mod repository;
 #[path = "common/response.rs"]
 mod response;
+#[path = "common/rows.rs"]
+mod rows;
 
-use review::DiffFile;
 use review::Side;
 use std::error::Error;
 
 type TestResult = Result<(), Box<dyn Error>>;
 
 const NEW_PATH: &str = "docs/plan.md";
-
-fn rows_of(file: &DiffFile) -> Vec<(Option<i32>, Option<i32>, Side, String)> {
-    file.hunks
-        .iter()
-        .flat_map(|hunk| {
-            hunk.rows
-                .iter()
-                .map(|row| (row.old_line, row.new_line, row.side(), row.text.clone()))
-        })
-        .collect()
-}
 
 #[test]
 fn a_renamed_file_arrives_as_one_file_carrying_both_paths() -> TestResult {
@@ -56,7 +46,7 @@ fn a_renamed_file_arrives_as_one_file_carrying_both_paths() -> TestResult {
     assert_eq!(plan.base_text, repository::PLAN_BASE_TEXT);
     assert_eq!(plan.head_text, repository::PLAN_HEAD_TEXT);
     assert_eq!(
-        rows_of(plan),
+        rows::in_order(plan),
         vec![
             (Some(14), Some(14), Side::Head, "l14".to_owned()),
             (Some(15), Some(15), Side::Head, "l15".to_owned()),

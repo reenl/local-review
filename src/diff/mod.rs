@@ -8,6 +8,8 @@ use crate::protocol::DiffRow;
 use crate::protocol::DiffVersion;
 use crate::protocol::Side;
 
+const CONTEXT_LINES: u32 = 3;
+
 #[derive(Debug, thiserror::Error)]
 pub enum DiffError {
     #[error("review found no git repository in {directory}")]
@@ -33,8 +35,14 @@ pub fn diff_version(
     let repository = git::open(directory)?;
     let base_oid = git::commit_of(&repository, base)?;
     let head_oid = git::commit_of(&repository, head)?;
-    let merge_base_oid = git::merge_base(&repository, base_oid, head_oid)?;
-    let change = git::change(&repository, merge_base_oid, head_oid)?;
+    let merge_base = git::merge_base(&repository, base_oid, head_oid)?;
+    let Some(merge_base_oid) = merge_base else {
+        return Err(DiffError::NoMergeBase {
+            base: base.to_owned(),
+            head: head.to_owned(),
+        });
+    };
+    let change = git::tree_diff(&repository, merge_base_oid, head_oid, CONTEXT_LINES)?;
 
     Ok(DiffVersion {
         number,
@@ -45,11 +53,10 @@ pub fn diff_version(
     })
 }
 
-fn diff_file(change: git::PatchFile) -> DiffFile {
-    let renamed = change.base_path != change.head_path;
+fn diff_file(change: git::ChangedFile) -> DiffFile {
     DiffFile {
-        path: change.head_path,
-        old_path: renamed.then_some(change.base_path),
+        path: change.path,
+        old_path: change.renamed_from,
         hunks: change.hunks.into_iter().map(diff_hunk).collect(),
         base_text: change.base_text,
         head_text: change.head_text,

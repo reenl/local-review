@@ -46,6 +46,7 @@ pub fn write_file(dir: &Path, path: &str, text: &str) -> Result<(), Box<dyn Erro
 pub fn commit(repository: &Repository, branch: &str, message: &str) -> Result<Oid, Box<dyn Error>> {
     let signature = reviewer()?;
     let mut index = repository.index()?;
+    index.remove_all(ALL_FILES, None)?;
     index.add_all(ALL_FILES, git2::IndexAddOption::DEFAULT, None)?;
     index.write()?;
     let tree = repository.find_tree(index.write_tree()?)?;

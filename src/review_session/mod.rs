@@ -41,11 +41,11 @@ pub struct ReviewSession {
 
 impl ReviewSession {
     pub fn start(
-        repository: &Path,
+        directory: &Path,
         pair: ReviewPair,
         address: SocketAddr,
     ) -> Result<Self, DiffError> {
-        let version = diff_version(repository, &pair.base, &pair.head, FIRST_VERSION)?;
+        let version = diff_version(directory, &pair.base, &pair.head, FIRST_VERSION)?;
         let mut versions = BTreeMap::new();
         versions.insert(FIRST_VERSION, version);
         Ok(Self {
