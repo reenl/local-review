@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+package review.v1;
+
+enum Side {
+  SIDE_UNSPECIFIED = 0;
+  SIDE_BASE = 1;
+  SIDE_HEAD = 2;
+}
+
+message DiffRow {
+  optional int32 old_line = 1;
+  optional int32 new_line = 2;
+  Side side = 3;
+  string text = 4;
+}
+
+message DiffHunk {
+  int32 old_start = 1;
+  int32 new_start = 2;
+  repeated DiffRow rows = 3;
+}
+
+message DiffFile {
+  string path = 1;
+  repeated DiffHunk hunks = 2;
+  string base_text = 3;
+  string head_text = 4;
+}
+
+message DiffVersion {
+  int32 number = 1;
+  string base_oid = 2;
+  string head_oid = 3;
+  string merge_base_oid = 4;
+  repeated DiffFile files = 5;
+}
+
+message DiffVersionOffer {
+  int32 number = 1;
+}

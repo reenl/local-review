@@ -1,3 +1,34 @@
+[tools]
+node = "26.13.0"
+protobuf = "36.1"
+
+[tasks."client:install"]
+run = "npm --prefix frontend ci"
+
+[tasks."client:gen"]
+depends = ["client:install"]
+run = "mkdir -p frontend/src/gen && npm --prefix frontend run gen"
+
+[tasks."client:build"]
+depends = ["client:gen"]
+run = "npm --prefix frontend run build"
+
+[tasks."client:typecheck"]
+depends = ["client:gen"]
+run = "npm --prefix frontend run typecheck"
+
+[tasks."client:lint"]
+depends = ["client:install"]
+run = "npm --prefix frontend run lint"
+
+[tasks."client:format"]
+depends = ["client:install"]
+run = "npm --prefix frontend run format:check"
+
+[tasks."client:test"]
+depends = ["client:gen"]
+run = "npm --prefix frontend run test"
+
 [tasks.fmt-check]
 run = "cargo fmt --check"
 
@@ -8,16 +39,35 @@ run = "cargo clippy --locked --workspace --all-targets -- -D warnings"
 run = "cargo run --locked -p comment-check"
 
 [tasks.lint]
-depends = ["fmt-check", "clippy", "comments"]
+depends = [
+  "fmt-check",
+  "clippy",
+  "comments",
+  "client:lint",
+  "client:typecheck",
+  "client:format",
+]
 
 [tasks.build]
+depends = ["client:build"]
 run = "cargo build --locked --workspace"
 
 [tasks.test]
+depends = ["client:test", "client:build"]
 run = "cargo test --locked --workspace"
 
 [tasks.check]
 depends = ["lint", "test"]
+
+[tasks.dev]
+depends = ["client:build"]
+shell = "bash"
+run = """
+npm --prefix frontend run watch &
+watcher=$!
+trap 'kill $watcher 2>/dev/null' EXIT
+cargo run -- --no-open
+"""
 
 [tasks.install-hooks]
 run = "git config core.hooksPath .githooks"

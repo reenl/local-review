@@ -22,3 +22,19 @@ dbg_macro = "deny"
 print_stdout = "deny"
 print_stderr = "deny"
 missing_docs_in_private_items = "allow"
+
+[dependencies]
+axum = { version = "0.8.9", features = ["ws"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+prost = "0.13.5"
+rust-embed = { version = "8.14.0", features = ["mime-guess"] }
+tokio = { version = "1.53.2", features = ["macros", "net", "rt", "signal", "time"] }
+
+[build-dependencies]
+prost-build = "0.13.5"
+
+[dev-dependencies]
+libc = "0.2.191"
+reqwest = { version = "0.13.5", default-features = false, features = ["blocking"] }
+tempfile = "3.27.0"
+tokio-tungstenite = "0.29.0"

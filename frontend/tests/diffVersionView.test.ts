@@ -1,0 +1,118 @@
+import { mount } from '@vue/test-utils';
+import { describe, expect, it } from 'vitest';
+import DiffVersionView from '../src/components/DiffVersionView.vue';
+import { DiffVersion, Side } from '../src/gen/review.v1';
+
+const workedExample = {
+  number: 7,
+  base_oid: 'base-oid',
+  head_oid: 'head-oid',
+  merge_base_oid: 'merge-base-oid',
+  files: [
+    {
+      path: 'notes/planning.md',
+      hunks: [
+        {
+          old_start: 1,
+          new_start: 1,
+          rows: [
+            { old_line: 1, new_line: 1, side: Side.HEAD, text: '# Planning' },
+            { old_line: 2, side: Side.BASE, text: '- write the diff slice' },
+            { new_line: 2, side: Side.HEAD, text: '- write the diff slice and the fixture' },
+            { old_line: 3, new_line: 3, side: Side.HEAD, text: '- review it' },
+          ],
+        },
+      ],
+      base_text: '# Planning\n- write the diff slice\n- review it\n',
+      head_text: '# Planning\n- write the diff slice and the fixture\n- review it\n',
+    },
+    {
+      path: 'src/message.rs',
+      hunks: [
+        {
+          old_start: 0,
+          new_start: 1,
+          rows: [
+            { new_line: 1, side: Side.HEAD, text: 'pub fn message() -> String {' },
+            { new_line: 2, side: Side.HEAD, text: '    String::new()' },
+            { new_line: 3, side: Side.HEAD, text: '}' },
+          ],
+        },
+      ],
+      base_text: '',
+      head_text: 'pub fn message() -> String {\n    String::new()\n}\n',
+    },
+  ],
+};
+
+function acrossTheWire(version: typeof workedExample) {
+  return DiffVersion.decode(DiffVersion.encode(version).finish());
+}
+
+describe('the diff view', () => {
+  const wrapper = mount(DiffVersionView, { props: { version: acrossTheWire(workedExample) } });
+
+  it('lists the changed files before their contents', () => {
+    const listed = wrapper.findAll('ol.files li');
+    expect(listed.map((item) => item.text().trim())).toEqual([
+      'notes/planning.md',
+      'src/message.rs',
+    ]);
+
+    const sections = wrapper.findAll('section.file');
+    expect(sections).toHaveLength(2);
+    const order = wrapper.findAll('ol.files li, section.file').map((node) => node.element.tagName);
+    expect(order).toEqual(['LI', 'LI', 'SECTION', 'SECTION']);
+    expect(wrapper.find('ol.files').html()).toContain('notes/planning.md');
+  });
+
+  it('draws each file hunks in file order', () => {
+    const hunks = wrapper.findAll('section.file:first-of-type .hunk');
+    expect(hunks.length).toBeGreaterThanOrEqual(1);
+    const anchors = wrapper.findAll('.hunk').map((hunk) => ({
+      file: hunk.attributes('data-file'),
+      oldStart: hunk.attributes('data-old-start'),
+      newStart: hunk.attributes('data-new-start'),
+    }));
+    expect(anchors).toEqual([
+      { file: 'notes/planning.md', oldStart: '1', newStart: '1' },
+      { file: 'src/message.rs', oldStart: '0', newStart: '1' },
+    ]);
+  });
+
+  it('shows old_line, new_line and Side on every row', () => {
+    const rows = wrapper.findAll('.row').map((row) => ({
+      oldLine: row.attributes('data-old-line'),
+      newLine: row.attributes('data-new-line'),
+      side: row.attributes('data-side'),
+      text: row.get('.text').element.textContent ?? '',
+    }));
+    expect(rows).toEqual([
+      { oldLine: '1', newLine: '1', side: 'Head', text: '# Planning' },
+      { oldLine: '2', newLine: '', side: 'Base', text: '- write the diff slice' },
+      {
+        oldLine: '',
+        newLine: '2',
+        side: 'Head',
+        text: '- write the diff slice and the fixture',
+      },
+      { oldLine: '3', newLine: '3', side: 'Head', text: '- review it' },
+      {
+        oldLine: '',
+        newLine: '1',
+        side: 'Head',
+        text: 'pub fn message() -> String {',
+      },
+      { oldLine: '', newLine: '2', side: 'Head', text: '    String::new()' },
+      { oldLine: '', newLine: '3', side: 'Head', text: '}' },
+    ]);
+  });
+
+  it('leaves the anchor coordinates reachable in the DOM', () => {
+    const anchor = wrapper.find(
+      '[data-file="notes/planning.md"][data-side="Base"][data-old-line="2"]',
+    );
+    expect(anchor.exists()).toBe(true);
+    expect(anchor.attributes('data-new-line')).toBe('');
+  });
+});
