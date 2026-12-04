@@ -1,5 +1,7 @@
 #[path = "common/review.rs"]
 mod harness;
+#[path = "common/repository.rs"]
+mod repository;
 
 use reqwest::blocking::Client;
 use std::error::Error;
@@ -25,6 +27,7 @@ fn header_names(client: &Client, origin: &str, path: &str) -> Result<Vec<String>
 #[test]
 fn the_api_serves_nothing_but_a_diff_version() -> TestResult {
     let temporary = tempfile::tempdir()?;
+    repository::review_repository(temporary.path())?;
     let (mut review, _) = harness::start(&["--no-open"], temporary.path(), None)?;
     let client = Client::new();
 
@@ -48,6 +51,7 @@ fn the_api_serves_nothing_but_a_diff_version() -> TestResult {
 #[test]
 fn no_response_is_readable_from_a_page_that_is_not_the_reviews_own() -> TestResult {
     let temporary = tempfile::tempdir()?;
+    repository::review_repository(temporary.path())?;
     let (mut review, _) = harness::start(&["--no-open"], temporary.path(), None)?;
     let client = Client::new();
 

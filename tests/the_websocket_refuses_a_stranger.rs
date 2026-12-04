@@ -1,5 +1,7 @@
 #[path = "common/review.rs"]
 mod harness;
+#[path = "common/repository.rs"]
+mod repository;
 #[path = "common/socket.rs"]
 mod socket;
 
@@ -37,6 +39,7 @@ fn handshake_status(url: &str, origin: Option<&str>) -> Result<u16, Box<dyn Erro
 #[test]
 fn the_websocket_accepts_the_origin_the_review_served() -> TestResult {
     let temporary = tempfile::tempdir()?;
+    repository::review_repository(temporary.path())?;
     let (mut review, _) = harness::start(&["--no-open"], temporary.path(), None)?;
     let status = handshake_status(&socket::socket_url(&review.origin), Some(&review.origin))?;
     assert_eq!(status, 101);
@@ -48,6 +51,7 @@ fn the_websocket_accepts_the_origin_the_review_served() -> TestResult {
 #[test]
 fn the_websocket_accepts_the_same_page_spelled_as_localhost() -> TestResult {
     let temporary = tempfile::tempdir()?;
+    repository::review_repository(temporary.path())?;
     let (mut review, _) = harness::start(&["--no-open"], temporary.path(), None)?;
     let localhost = review.origin.replace("127.0.0.1", "localhost");
     let status = handshake_status(&socket::socket_url(&review.origin), Some(&localhost))?;
@@ -60,6 +64,7 @@ fn the_websocket_accepts_the_same_page_spelled_as_localhost() -> TestResult {
 #[test]
 fn the_websocket_accepts_a_handshake_that_carries_no_origin() -> TestResult {
     let temporary = tempfile::tempdir()?;
+    repository::review_repository(temporary.path())?;
     let (mut review, _) = harness::start(&["--no-open"], temporary.path(), None)?;
     let status = handshake_status(&socket::socket_url(&review.origin), None)?;
     assert_eq!(status, 101);
@@ -71,6 +76,7 @@ fn the_websocket_accepts_a_handshake_that_carries_no_origin() -> TestResult {
 #[test]
 fn the_websocket_refuses_a_page_that_is_not_the_reviews_own() -> TestResult {
     let temporary = tempfile::tempdir()?;
+    repository::review_repository(temporary.path())?;
     let (mut review, _) = harness::start(&["--no-open"], temporary.path(), None)?;
     for stranger in STRANGER_ORIGINS {
         let status = handshake_status(&socket::socket_url(&review.origin), Some(stranger))?;

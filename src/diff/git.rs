@@ -1,0 +1,247 @@
+use std::cell::RefCell;
+use std::path::Path;
+
+use git2::Delta;
+use git2::DiffDelta;
+use git2::DiffFindOptions;
+use git2::DiffLine;
+use git2::DiffOptions;
+use git2::ErrorCode;
+use git2::ObjectType;
+use git2::Oid;
+use git2::Repository;
+
+use crate::diff::DiffError;
+
+#[derive(Clone, Copy)]
+pub enum RowKind {
+    Context,
+    Removed,
+    Added,
+}
+
+pub struct PatchRow {
+    pub kind: RowKind,
+    pub base_line: Option<i32>,
+    pub head_line: Option<i32>,
+    pub text: String,
+}
+
+pub struct PatchHunk {
+    pub base_start: i32,
+    pub head_start: i32,
+    pub rows: Vec<PatchRow>,
+}
+
+struct PatchFile {
+    path: String,
+    renamed_from: Option<String>,
+    base_oid: Oid,
+    head_oid: Oid,
+    hunks: Vec<PatchHunk>,
+}
+
+pub struct ChangedFile {
+    pub path: String,
+    pub renamed_from: Option<String>,
+    pub base_text: String,
+    pub head_text: String,
+    pub hunks: Vec<PatchHunk>,
+}
+
+pub fn open(directory: &Path) -> Result<Repository, DiffError> {
+    Repository::discover(directory).map_err(|_| DiffError::NoRepository {
+        directory: directory.display().to_string(),
+    })
+}
+
+pub fn commit_of(repository: &Repository, reference: &str) -> Result<Oid, DiffError> {
+    let target = repository
+        .revparse_single(reference)
+        .map_err(|error| match error.code() {
+            ErrorCode::NotFound => DiffError::UnknownRef {
+                reference: reference.to_owned(),
+            },
+            _code => DiffError::UnreadableRef {
+                reference: reference.to_owned(),
+                reason: error.message().to_owned(),
+            },
+        })?;
+    let commit = target
+        .peel(ObjectType::Commit)
+        .map_err(|_| DiffError::UnreadableRef {
+            reference: reference.to_owned(),
+            reason: "it is not a commit".to_owned(),
+        })?;
+    Ok(commit.id())
+}
+
+pub fn merge_base(repository: &Repository, base: Oid, head: Oid) -> Result<Option<Oid>, DiffError> {
+    match repository.merge_base(base, head) {
+        Ok(oid) => Ok(Some(oid)),
+        Err(error) if error.code() == ErrorCode::NotFound => Ok(None),
+        Err(error) => Err(diff_failed(&error)),
+    }
+}
+
+pub fn tree_diff(
+    repository: &Repository,
+    base: Oid,
+    head: Oid,
+    context_lines: u32,
+) -> Result<Vec<ChangedFile>, DiffError> {
+    let base_tree = tree_of(repository, base)?;
+    let head_tree = tree_of(repository, head)?;
+    let mut options = DiffOptions::new();
+    options.context_lines(context_lines);
+    let mut similarity = DiffFindOptions::new();
+    similarity.renames(true);
+
+    let mut patch = repository
+        .diff_tree_to_tree(Some(&base_tree), Some(&head_tree), Some(&mut options))
+        .map_err(|error| diff_failed(&error))?;
+    patch
+        .find_similar(Some(&mut similarity))
+        .map_err(|error| diff_failed(&error))?;
+
+    let files: RefCell<Vec<PatchFile>> = RefCell::new(Vec::new());
+    patch
+        .foreach(
+            &mut |delta, _similarity| match patch_file(&delta) {
+                Some(file) => {
+                    files.borrow_mut().push(file);
+                    true
+                }
+                None => false,
+            },
+            None,
+            Some(&mut |_delta, hunk| {
+                let mut recorded = files.borrow_mut();
+                if let Some(file) = recorded.last_mut() {
+                    file.hunks.push(PatchHunk {
+                        base_start: line_number(hunk.old_start()),
+                        head_start: line_number(hunk.new_start()),
+                        rows: Vec::new(),
+                    });
+                }
+                true
+            }),
+            Some(&mut |_delta, _hunk, line| {
+                let mut recorded = files.borrow_mut();
+                let current_hunk = recorded.last_mut().and_then(|file| file.hunks.last_mut());
+                if let (Some(hunk), Some(row)) = (current_hunk, row_of(&line)) {
+                    hunk.rows.push(row);
+                }
+                true
+            }),
+        )
+        .map_err(|error| diff_failed(&error))?;
+
+    files
+        .into_inner()
+        .into_iter()
+        .map(|file| {
+            Ok(ChangedFile {
+                path: file.path,
+                renamed_from: file.renamed_from,
+                base_text: blob_text(repository, file.base_oid)?,
+                head_text: blob_text(repository, file.head_oid)?,
+                hunks: file.hunks,
+            })
+        })
+        .collect()
+}
+
+fn tree_of(repository: &Repository, commit: Oid) -> Result<git2::Tree<'_>, DiffError> {
+    let commit = repository
+        .find_commit(commit)
+        .map_err(|_| DiffError::UnreadableRef {
+            reference: commit.to_string(),
+            reason: "it is not a commit".to_owned(),
+        })?;
+    commit.tree().map_err(|error| diff_failed(&error))
+}
+
+fn patch_file(delta: &DiffDelta<'_>) -> Option<PatchFile> {
+    let path = delta
+        .new_file()
+        .path()
+        .or_else(|| delta.old_file().path())?;
+    let renamed_from = match delta.status() {
+        Delta::Renamed => delta
+            .old_file()
+            .path()
+            .map(|former| former.to_string_lossy().into_owned()),
+        _carries_no_rename => None,
+    };
+    Some(PatchFile {
+        path: path.to_string_lossy().into_owned(),
+        renamed_from,
+        base_oid: delta.old_file().id(),
+        head_oid: delta.new_file().id(),
+        hunks: Vec::new(),
+    })
+}
+
+fn row_of(line: &DiffLine<'_>) -> Option<PatchRow> {
+    let (kind, on_base_side, on_head_side) = match line.origin() {
+        '-' => (RowKind::Removed, true, false),
+        ' ' => (RowKind::Context, true, true),
+        '+' => (RowKind::Added, false, true),
+        _carries_no_row => return None,
+    };
+    let base_line = if on_base_side {
+        coordinate(line, true)
+    } else {
+        None
+    };
+    let head_line = if on_head_side {
+        coordinate(line, false)
+    } else {
+        None
+    };
+    Some(PatchRow {
+        kind,
+        base_line,
+        head_line,
+        text: row_text(line.content()),
+    })
+}
+
+fn coordinate(line: &DiffLine<'_>, base_side: bool) -> Option<i32> {
+    let number = if base_side {
+        line.old_lineno()
+    } else {
+        line.new_lineno()
+    };
+    number
+        .filter(|number| *number > 0)
+        .and_then(|number| i32::try_from(number).ok())
+}
+
+fn row_text(content: &[u8]) -> String {
+    let without_newline = content.strip_suffix(b"\n").unwrap_or(content);
+    String::from_utf8_lossy(without_newline).into_owned()
+}
+
+fn line_number(start: u32) -> i32 {
+    i32::try_from(start).unwrap_or(i32::MAX)
+}
+
+fn blob_text(repository: &Repository, oid: Oid) -> Result<String, DiffError> {
+    if oid.is_zero() {
+        return Ok(String::new());
+    }
+    let blob = repository
+        .find_blob(oid)
+        .map_err(|error| DiffError::UnreadableFile {
+            reason: error.message().to_owned(),
+        })?;
+    Ok(String::from_utf8_lossy(blob.content()).into_owned())
+}
+
+fn diff_failed(error: &git2::Error) -> DiffError {
+    DiffError::DiffFailed {
+        reason: error.message().to_owned(),
+    }
+}

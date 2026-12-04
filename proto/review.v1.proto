@@ -26,6 +26,7 @@ message DiffFile {
   repeated DiffHunk hunks = 2;
   string base_text = 3;
   string head_text = 4;
+  optional string old_path = 5;
 }
 
 message DiffVersion {

@@ -1,5 +1,7 @@
 #[path = "common/review.rs"]
 mod harness;
+#[path = "common/repository.rs"]
+mod repository;
 #[path = "common/response.rs"]
 mod response;
 
@@ -13,6 +15,7 @@ const MISSING_ASSETS: [&str; 2] = ["/not_an_asset", "/assets/index.js.map"];
 #[test]
 fn the_review_serves_its_own_page_and_assets() -> TestResult {
     let temporary = tempfile::tempdir()?;
+    repository::review_repository(temporary.path())?;
     let (mut review, _) = harness::start(&["--no-open"], temporary.path(), None)?;
     let client = Client::new();
 
