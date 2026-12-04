@@ -2,6 +2,8 @@
 mod diff_version;
 #[path = "common/review.rs"]
 mod harness;
+#[path = "common/repository.rs"]
+mod repository;
 #[path = "common/response.rs"]
 mod response;
 #[path = "common/socket.rs"]
@@ -53,6 +55,7 @@ fn file_paths(version: &review::DiffVersion) -> Vec<String> {
 #[test]
 fn the_page_fetches_the_diff_version_the_socket_offers() -> TestResult {
     let temporary = tempfile::tempdir()?;
+    repository::review_repository(temporary.path())?;
     let (mut review, _) = harness::start(&["--no-open"], temporary.path(), None)?;
 
     let shown = diff_version::fetch_diff_version(&review.origin, "latest")?;

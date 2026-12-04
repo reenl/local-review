@@ -1,9 +1,13 @@
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
+use std::path::Path;
 
-use crate::diff::two_file_fixture;
+use crate::diff::DiffError;
+use crate::diff::diff_version;
 use crate::protocol::DiffVersion;
 use crate::protocol::DiffVersionOffer;
+
+const FIRST_VERSION: i32 = 1;
 
 pub struct ReviewPair {
     pub base: String,
@@ -36,15 +40,20 @@ pub struct ReviewSession {
 }
 
 impl ReviewSession {
-    pub fn start(pair: ReviewPair, address: SocketAddr) -> Self {
+    pub fn start(
+        repository: &Path,
+        pair: ReviewPair,
+        address: SocketAddr,
+    ) -> Result<Self, DiffError> {
+        let version = diff_version(repository, &pair.base, &pair.head, FIRST_VERSION)?;
         let mut versions = BTreeMap::new();
-        versions.insert(1, two_file_fixture(1));
-        Self {
-            latest: 1,
+        versions.insert(FIRST_VERSION, version);
+        Ok(Self {
+            latest: FIRST_VERSION,
             pair,
             address,
             versions,
-        }
+        })
     }
 
     pub fn announcement(&self) -> String {

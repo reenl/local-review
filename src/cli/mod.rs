@@ -42,11 +42,21 @@ fn open_review_session(
     output: &mut dyn OutputWriter,
     errors: &mut dyn ErrorWriter,
 ) -> ExitCode {
+    let Ok(directory) = std::env::current_dir() else {
+        errors.write_error_line("review could not find the directory it was run from");
+        return ExitCode::FAILURE;
+    };
     let Ok((listener, address)) = protocol::bind() else {
         errors.write_error_line("review could not open a port on 127.0.0.1");
         return ExitCode::FAILURE;
     };
-    let session = Arc::new(ReviewSession::start(invocation.pair, address));
+    let session = match ReviewSession::start(&directory, invocation.pair, address) {
+        Ok(session) => Arc::new(session),
+        Err(error) => {
+            errors.write_error_line(&error.to_string());
+            return ExitCode::FAILURE;
+        }
+    };
     let open_browser = invocation.open_browser;
     let announce = |session: &ReviewSession| {
         let origin = session.review_origin();

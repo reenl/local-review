@@ -1,5 +1,7 @@
 #[path = "common/review.rs"]
 mod harness;
+#[path = "common/repository.rs"]
+mod repository;
 #[path = "common/socket.rs"]
 mod socket;
 
@@ -26,6 +28,7 @@ fn ping_count(frames: &[Frame]) -> usize {
 #[test]
 fn the_websocket_carries_the_offered_version_and_liveness_pings_and_nothing_else() -> TestResult {
     let temporary = tempfile::tempdir()?;
+    repository::review_repository(temporary.path())?;
     let (mut review, _) = harness::start(&["--no-open"], temporary.path(), None)?;
 
     let runtime = tokio::runtime::Builder::new_current_thread()
