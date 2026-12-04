@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, nextTick } from 'vue';
 import App from '../src/App.vue';
 import { DiffVersion, DiffVersionOffer, Side } from '../src/gen/review.v1';
+import type { VersionSelector } from '../src/api/diffVersion';
 import { FakeSocket, lastOpenedSocket, socketFrame } from './fakeSocket';
 
-const requested = vi.hoisted(() => ({ selectors: [] as string[] }));
+const requested = vi.hoisted(() => ({ selectors: [] as VersionSelector[] }));
 
 vi.mock('../src/api/diffVersion', () => {
   const versionAt = (number: number): DiffVersion => ({
@@ -29,9 +30,9 @@ vi.mock('../src/api/diffVersion', () => {
   });
 
   return {
-    fetchDiffVersion: async (selector: string) => {
+    fetchDiffVersion: async (selector: VersionSelector) => {
       requested.selectors.push(selector);
-      return versionAt(selector === 'latest' ? 1 : Number(selector));
+      return versionAt(selector === 'latest' ? 1 : selector);
     },
   };
 });
