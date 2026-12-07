@@ -16,3 +16,10 @@ become **Outdated** against the new version.
   the version it was written against — without that, "outdated" has no referent.
 - Closing a tab does not end a session; other connected tabs keep it live, and the client reconnects
   instantly. Only three missed pings with no client connected ends it, as **Interrupted**.
+- **Approve** and **Fix review comments** end the **Review session** while leaving its displayed
+  **Diff version** open. File navigation and scroll position stay in place; saved **Review comment**s
+  remain visible and become read-only. The review controls become a compact **Outcome** confirmation
+  within the existing page, so the reviewer can keep inspecting the code after taking a **Judgment**.
+- This finished view lives only in the open tab. The CLI writes the review output and exits normally;
+  the page stops reconnecting, and refreshing it after exit is not supported. Keeping the view open
+  does not keep the **Review session** active or allow its **Judgment** to change.

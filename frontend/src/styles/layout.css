@@ -226,15 +226,6 @@ textarea:focus {
   border: 1px solid var(--warning-border);
   border-radius: 6px;
 }
-.completion {
-  max-width: 600px;
-  margin: 6rem auto;
-  padding: 2rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  line-height: 1.6;
-}
 .loading {
   padding: 2rem;
 }

@@ -1,15 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import { RouterView, useRouter } from 'vue-router';
-import type { JudgmentKind } from './gen/review.v1';
-
-const router = useRouter();
-const judgment = ref<JudgmentKind | null>(null);
-
-function complete(kind: JudgmentKind): void {
-  judgment.value = kind;
-  void router.push({ name: 'review-complete' });
-}
+import { RouterView } from 'vue-router';
 </script>
 
 <template>
@@ -21,12 +11,6 @@ function complete(kind: JudgmentKind): void {
       </div>
       <span class="local-badge">Local · Offline</span>
     </header>
-    <RouterView v-slot="{ Component, route }">
-      <component
-        :is="Component"
-        v-bind="route.name === 'review-complete' ? { judgment } : {}"
-        @complete="complete"
-      />
-    </RouterView>
+    <RouterView />
   </main>
 </template>
