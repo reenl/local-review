@@ -7,7 +7,11 @@ const emit = defineEmits<{ select: [index: number] }>();
 
 <template>
   <ul class="file-tree">
-    <li v-for="node in nodes" :key="node.path" :data-file="node.path">
+    <li
+      v-for="node in nodes"
+      :key="node.index === null ? `${node.path}/` : node.path"
+      :data-file="node.path"
+    >
       <details v-if="node.index === null" open>
         <summary :title="node.path">
           <span class="tree-chevron" aria-hidden="true">›</span>

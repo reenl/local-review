@@ -80,6 +80,27 @@ describe('the diff view', () => {
     page.unmount();
   });
 
+  it.each([
+    ['config', 'config/app.toml'],
+    ['config/app.toml', 'config'],
+  ])('keeps both files reachable when %s and %s share a folder path', (first, second) => {
+    const version = {
+      ...workedExample,
+      files: [first, second].map((path) => ({
+        path,
+        hunks: [],
+        base_text: '',
+        head_text: '',
+      })),
+    };
+    const page = mount(DiffVersionView, { props: { version: acrossTheWire(version) } });
+    expect(page.findAll('.files button').map((item) => item.attributes('title'))).toEqual([
+      'config/app.toml',
+      'config',
+    ]);
+    page.unmount();
+  });
+
   it('draws each file hunks in file order', () => {
     const hunks = wrapper.findAll('section.file:first-of-type .hunk');
     expect(hunks.length).toBeGreaterThanOrEqual(1);

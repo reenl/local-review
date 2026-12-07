@@ -32,9 +32,10 @@ const nodes = computed(() => {
     const parts = file.path.split('/');
     parts.forEach((name, depth) => {
       path = path === '' ? name : `${path}/${name}`;
-      let node = siblings.find((item) => item.path === path);
+      const leaf = depth === parts.length - 1;
+      let node = siblings.find((item) => item.path === path && (item.index !== null) === leaf);
       if (node === undefined) {
-        node = { name, path, index: depth === parts.length - 1 ? index : null, children: [] };
+        node = { name, path, index: leaf ? index : null, children: [] };
         siblings.push(node);
       }
       siblings = node.children;
