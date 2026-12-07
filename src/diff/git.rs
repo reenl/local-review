@@ -11,7 +11,7 @@ use git2::ObjectType;
 use git2::Oid;
 use git2::Repository;
 
-use crate::diff::DiffError;
+use crate::diff::{DiffError, PushError, PushReport};
 
 #[derive(Clone, Copy)]
 pub enum RowKind {
@@ -259,37 +259,34 @@ pub fn push_reviewed_head(
     directory: &Path,
     branch: Option<&str>,
     reviewed: &str,
-) -> Result<crate::diff::PushReport, String> {
-    let repository = Repository::discover(directory)
-        .map_err(|_| "push refused (repository is unavailable)".to_owned())?;
+) -> Result<PushReport, PushError> {
+    let repository =
+        Repository::discover(directory).map_err(|_| PushError::RepositoryUnavailable)?;
     let origin = repository.find_remote("origin").map_err(|error| {
         if error.code() == ErrorCode::NotFound {
-            "no remote configured".to_owned()
+            PushError::NoRemote
         } else {
-            "push refused (origin is unreadable)".to_owned()
+            PushError::UnreadableOrigin
         }
     })?;
-    let branch = branch.ok_or_else(|| "push skipped (Head is not a local branch)".to_owned())?;
-    let reviewed =
-        Oid::from_str(reviewed).map_err(|_| "push refused (Head is unreadable)".to_owned())?;
+    let branch = branch.ok_or(PushError::HeadNotLocal)?;
+    let reviewed = Oid::from_str(reviewed).map_err(|_| PushError::UnreadableHead)?;
     if repository
         .find_reference(branch)
         .ok()
         .and_then(|reference| reference.target())
         != Some(reviewed)
     {
-        return Err("push skipped (Head changed since review)".to_owned());
+        return Err(PushError::HeadChanged);
     }
-    let primary_url = origin
-        .url()
-        .map_err(|_| "push refused (origin URL is unreadable)".to_owned())?;
+    let primary_url = origin.url().map_err(|_| PushError::UnreadableOriginUrl)?;
     let push_url = origin
         .pushurl()
-        .map_err(|_| "push refused (origin push URL is unreadable)".to_owned())?
+        .map_err(|_| PushError::UnreadablePushUrl)?
         .unwrap_or(primary_url);
     let mut destination = repository
         .remote_anonymous(push_url)
-        .map_err(|_| "push refused (origin push URL is invalid)".to_owned())?;
+        .map_err(|_| PushError::InvalidPushUrl)?;
     let mut rejected = None;
     let result = {
         let mut callbacks = git2::RemoteCallbacks::new();
@@ -329,19 +326,23 @@ pub fn push_reviewed_head(
     };
     result.map_err(|error| {
         if error.code() == ErrorCode::NotFastForward {
-            "push refused (non-fast-forward)".to_owned()
+            PushError::NonFastForward
         } else {
-            format!(
-                "push refused ({})",
-                error.message().lines().next().unwrap_or("unknown error")
-            )
+            PushError::Refused {
+                reason: error
+                    .message()
+                    .lines()
+                    .next()
+                    .unwrap_or("unknown error")
+                    .to_owned(),
+            }
         }
     })?;
     if let Some(reason) = rejected {
-        return Err(format!("push refused ({reason})"));
+        return Err(PushError::Refused { reason });
     }
     let compare_url = origin.url().ok().and_then(|url| compare_url(url, branch));
-    Ok(crate::diff::PushReport {
+    Ok(PushReport {
         status: "branch pushed to origin".to_owned(),
         compare_url,
     })
