@@ -1,8 +1,16 @@
 <script setup lang="ts">
 import { Side } from '../gen/review.v1';
-import type { Anchor, DiffRow, DiffVersion } from '../gen/review.v1';
+import type { Anchor, DiffRow, DiffVersion, LineComment } from '../gen/review.v1';
 
-defineProps<{ version: DiffVersion; disabled?: boolean }>();
+const props = withDefaults(
+  defineProps<{
+    version: DiffVersion;
+    disabled?: boolean;
+    lineComments?: LineComment[];
+    selectedAnchor?: Anchor | null;
+  }>(),
+  { lineComments: () => [], selectedAnchor: null },
+);
 const emit = defineEmits<{ selectLine: [anchor: Anchor] }>();
 
 function sideName(row: DiffRow): string {
@@ -10,6 +18,19 @@ function sideName(row: DiffRow): string {
     return 'Base';
   }
   return row.side === Side.HEAD ? 'Head' : 'Unspecified';
+}
+
+function anchoredHere(anchor: Anchor | undefined | null, path: string, row: DiffRow): boolean {
+  if (anchor?.path !== path) return false;
+  return anchor.side === Side.BASE
+    ? anchor.end_line === row.old_line
+    : anchor.end_line === row.new_line;
+}
+
+function commentsHere(path: string, row: DiffRow): LineComment[] {
+  return props.lineComments.filter(
+    (item) => item.diff_version === props.version.number && anchoredHere(item.anchor, path, row),
+  );
 }
 
 function shown(number: number | undefined): string {
@@ -43,55 +64,71 @@ function shown(number: number | undefined): string {
         :data-old-start="shown(hunk.old_start)"
         :data-new-start="shown(hunk.new_start)"
       >
-        <div
-          v-for="(row, rowIndex) in hunk.rows"
-          :key="rowIndex"
-          class="row"
-          :data-file="file.path"
-          :data-side="sideName(row)"
-          :class="{ addition: row.old_line === undefined, deletion: row.new_line === undefined }"
-          :data-old-line="shown(row.old_line)"
-          :data-new-line="shown(row.new_line)"
-        >
-          <span class="old-line"
-            ><button
-              v-if="row.old_line !== undefined"
-              class="line-number"
-              :disabled="disabled"
-              :aria-label="`Write Line comment on Base line ${row.old_line} in ${file.path}`"
-              @click="
-                emit('selectLine', {
-                  path: file.path,
-                  side: Side.BASE,
-                  start_line: row.old_line,
-                  end_line: row.old_line,
-                })
-              "
-            >
-              {{ row.old_line }}
-            </button></span
+        <template v-for="(row, rowIndex) in hunk.rows" :key="rowIndex">
+          <div
+            class="row"
+            :data-file="file.path"
+            :data-side="sideName(row)"
+            :class="{ addition: row.old_line === undefined, deletion: row.new_line === undefined }"
+            :data-old-line="shown(row.old_line)"
+            :data-new-line="shown(row.new_line)"
           >
-          <span class="new-line"
-            ><button
-              v-if="row.new_line !== undefined"
-              class="line-number"
-              :disabled="disabled"
-              :aria-label="`Write Line comment on Head line ${row.new_line} in ${file.path}`"
-              @click="
-                emit('selectLine', {
-                  path: file.path,
-                  side: Side.HEAD,
-                  start_line: row.new_line,
-                  end_line: row.new_line,
-                })
-              "
+            <span class="old-line"
+              ><button
+                v-if="row.old_line !== undefined"
+                class="line-number"
+                :disabled="disabled"
+                :aria-label="`Write Line comment on Base line ${row.old_line} in ${file.path}`"
+                @click="
+                  emit('selectLine', {
+                    path: file.path,
+                    side: Side.BASE,
+                    start_line: row.old_line,
+                    end_line: row.old_line,
+                  })
+                "
+              >
+                {{ row.old_line }}
+              </button></span
             >
-              {{ row.new_line }}
-            </button></span
+            <span class="new-line"
+              ><button
+                v-if="row.new_line !== undefined"
+                class="line-number"
+                :disabled="disabled"
+                :aria-label="`Write Line comment on Head line ${row.new_line} in ${file.path}`"
+                @click="
+                  emit('selectLine', {
+                    path: file.path,
+                    side: Side.HEAD,
+                    start_line: row.new_line,
+                    end_line: row.new_line,
+                  })
+                "
+              >
+                {{ row.new_line }}
+              </button></span
+            >
+            <span class="change-marker" aria-hidden="true">{{
+              row.old_line === undefined ? '+' : row.new_line === undefined ? '−' : ''
+            }}</span>
+            <span class="text">{{ row.text }}</span>
+          </div>
+          <article
+            v-for="(item, commentIndex) in commentsHere(file.path, row)"
+            :key="commentIndex"
+            class="inline-comment"
           >
-          <span class="side">{{ sideName(row) }}</span>
-          <span class="text">{{ row.text }}</span>
-        </div>
+            <p class="anchor-position">
+              {{ item.anchor?.side === Side.BASE ? 'Base' : 'Head' }} line
+              {{ item.anchor?.start_line }} · Saved
+            </p>
+            <p class="comment-body">{{ item.body }}</p>
+          </article>
+          <div v-if="anchoredHere(selectedAnchor, file.path, row)" class="inline-editor">
+            <slot name="editor" />
+          </div>
+        </template>
       </div>
     </section>
   </section>
@@ -112,18 +149,18 @@ function shown(number: number | undefined): string {
 }
 .files a {
   display: block;
-  color: #536959;
+  color: var(--muted);
   text-decoration: none;
-  border: 1px solid #dce2da;
+  border: 1px solid var(--border);
   border-radius: 4px;
-  background: #fff;
+  background: var(--surface);
   padding: 0.4rem 0.6rem;
   font-size: 0.7rem;
   overflow-wrap: anywhere;
 }
 .file {
-  background: white;
-  border: 1px solid #dce2da;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 7px;
   margin-bottom: 1.5rem;
   overflow: hidden;
@@ -131,10 +168,10 @@ function shown(number: number | undefined): string {
 }
 .file h2 {
   font-size: 0.8rem;
-  background: #f0f3ed;
+  background: var(--surface-raised);
   margin: 0;
   padding: 0.9rem 1rem;
-  border-bottom: 1px solid #dce2da;
+  border-bottom: 1px solid var(--border);
   overflow-wrap: anywhere;
 }
 .hunk {
@@ -142,38 +179,36 @@ function shown(number: number | undefined): string {
   padding: 0.5rem 0;
 }
 .hunk + .hunk {
-  border-top: 1px dashed #cfd9cb;
+  border-top: 1px dashed var(--border);
 }
 .row {
   display: grid;
-  grid-template-columns: 3rem 3rem 3.5rem minmax(max-content, 1fr);
+  grid-template-columns: 3rem 3rem 1.5rem minmax(max-content, 1fr);
   min-width: max-content;
   line-height: 1.8;
 }
 .old-line,
 .new-line {
   text-align: right;
-  color: #8d9b8c;
+  color: var(--line-number);
   user-select: none;
 }
 .line-number {
   background: transparent;
-  color: #6b7c69;
+  color: var(--line-number);
   padding: 0 0.5rem;
   width: 100%;
   border-radius: 0;
   font: inherit;
 }
 .line-number:hover:enabled {
-  color: #194930;
-  background: #d3e6cf;
+  color: var(--text);
+  background: var(--accent-soft);
   text-decoration: underline;
 }
-.side {
-  font-size: 0.6rem;
-  color: #83917e;
+.change-marker {
   text-align: center;
-  padding-top: 0.25rem;
+  color: var(--muted);
   user-select: none;
 }
 .text {
@@ -182,19 +217,32 @@ function shown(number: number | undefined): string {
   padding: 0 1rem 0 0.4rem;
 }
 .addition {
-  background: #ecf7e9;
+  background: var(--addition);
 }
 .deletion {
-  background: #fff0ec;
-}
-.deletion .side {
-  color: #b77462;
-}
-.addition .side {
-  color: #5e8a4d;
+  background: var(--deletion);
 }
 .no-hunks {
-  color: #6b776f;
+  color: var(--muted);
   padding: 0.5rem 1rem;
+}
+.inline-comment,
+.inline-editor {
+  margin: 0.6rem 1rem 0.8rem 6rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  background: var(--surface-raised);
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+.inline-comment .comment-body {
+  margin-bottom: 0;
+}
+@media (max-width: 600px) {
+  .inline-comment,
+  .inline-editor {
+    margin-left: 1rem;
+  }
 }
 </style>

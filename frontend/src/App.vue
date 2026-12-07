@@ -39,19 +39,24 @@ function selectLine(selected: Anchor): void {
   void nextTick(() => editor.value?.focus());
 }
 
+async function captureDraft(): Promise<void> {
+  if (anchor.value === null || version.value === null) return;
+  const saved = await writeLineComment({
+    diff_version: version.value.number,
+    anchor: anchor.value,
+    body: draft.value,
+  });
+  captured.value.push(saved);
+  anchor.value = null;
+  draft.value = '';
+}
+
 async function saveLineComment(): Promise<void> {
-  if (anchor.value === null || version.value === null || busy.value) return;
+  if (busy.value || draft.value.trim() === '') return;
   busy.value = true;
   failure.value = null;
   try {
-    const saved = await writeLineComment({
-      diff_version: version.value.number,
-      anchor: anchor.value,
-      body: draft.value,
-    });
-    captured.value.push(saved);
-    anchor.value = null;
-    draft.value = '';
+    await captureDraft();
   } catch (error) {
     failure.value = error instanceof Error ? error.message : String(error);
   } finally {
@@ -60,12 +65,15 @@ async function saveLineComment(): Promise<void> {
 }
 
 async function finish(): Promise<void> {
-  if (busy.value || anchor.value !== null || captured.value.length === 0) return;
+  if (busy.value || (captured.value.length === 0 && draft.value.trim() === '')) return;
   busy.value = true;
   failure.value = null;
   try {
+    if (anchor.value !== null && draft.value.trim() !== '') await captureDraft();
     await fixReviewComments();
     finished.value = true;
+    anchor.value = null;
+    draft.value = '';
   } catch (error) {
     failure.value = error instanceof Error ? error.message : String(error);
   } finally {
@@ -130,71 +138,69 @@ onBeforeUnmount(() => {
           </p>
           <DiffVersionView
             :version="version"
+            :line-comments="captured"
+            :selected-anchor="anchor"
             :disabled="busy || anchor !== null"
             @select-line="selectLine"
-          />
+          >
+            <template #editor>
+              <form v-if="anchor !== null" @submit.prevent="saveLineComment">
+                <p class="anchor-position">
+                  {{ anchor.side === Side.BASE ? 'Base' : 'Head' }} line {{ anchor.start_line }}
+                </p>
+                <label for="line-comment">What needs to change?</label>
+                <textarea
+                  id="line-comment"
+                  ref="editor"
+                  v-model="draft"
+                  :disabled="busy"
+                  rows="4"
+                  placeholder="Describe the change you want…"
+                />
+                <div class="editor-actions">
+                  <button
+                    type="button"
+                    class="secondary"
+                    :disabled="busy"
+                    @click="
+                      anchor = null;
+                      draft = '';
+                    "
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" :disabled="busy || draft.trim() === ''">
+                    {{ busy ? 'Saving…' : 'Save Line comment' }}
+                  </button>
+                </div>
+              </form>
+            </template>
+          </DiffVersionView>
         </div>
         <aside class="feedback-panel">
           <div class="feedback-heading">
             <h2>Your review</h2>
             <span class="count">{{ captured.length }}</span>
           </div>
-          <form v-if="anchor !== null" @submit.prevent="saveLineComment">
-            <p class="eyebrow">NEW LINE COMMENT</p>
-            <p class="anchor-path">{{ anchor.path }}</p>
-            <p class="anchor-position">
-              {{ anchor.side === Side.BASE ? 'Base' : 'Head' }} line {{ anchor.start_line }}
-            </p>
-            <label for="line-comment">What needs to change?</label>
-            <textarea
-              id="line-comment"
-              ref="editor"
-              v-model="draft"
-              :disabled="busy"
-              rows="6"
-              autofocus
-              placeholder="Describe the change you want…"
-            />
-            <div class="editor-actions">
-              <button
-                type="button"
-                class="secondary"
-                :disabled="busy"
-                @click="
-                  anchor = null;
-                  draft = '';
-                "
-              >
-                Cancel
-              </button>
-              <button type="submit" :disabled="busy || draft.trim() === ''">
-                {{ busy ? 'Saving…' : 'Save Line comment' }}
-              </button>
-            </div>
-          </form>
-          <p v-if="captured.length === 0 && anchor === null" class="empty-feedback">
-            Read the diff, then select a line number to leave feedback for your agent.
+          <p v-if="captured.length === 0" class="empty-feedback">
+            Select a line number to leave feedback. Your Line comments appear beside the code.
           </p>
-          <ol class="captured-comments">
-            <li v-for="(item, index) in captured" :key="index" class="captured-comment">
-              <p class="anchor-path">{{ item.anchor?.path }}</p>
-              <p class="anchor-position">
-                {{ item.anchor?.side === Side.BASE ? 'Base' : 'Head' }} line
-                {{ item.anchor?.start_line }} · Saved
-              </p>
-              <pre class="quoted-code">{{ item.quoted_text }}</pre>
-              <p class="comment-body">{{ item.body }}</p>
-            </li>
-          </ol>
+          <p v-else class="empty-feedback">
+            {{ captured.length }} saved
+            {{ captured.length === 1 ? 'Line comment' : 'Line comments' }} in the diff.
+          </p>
           <div class="finish-review">
             <button
               data-action="fix-review-comments"
-              :disabled="busy || anchor !== null || captured.length === 0"
+              :disabled="busy || (captured.length === 0 && draft.trim() === '')"
               @click="finish"
             >
               Fix review comments
             </button>
-            <p>Finish this Review session and ask your agent to revise Head.</p>
+            <p v-if="anchor !== null && draft.trim() !== ''">
+              Your draft will be saved when you finish.
+            </p>
+            <p v-else>Finish this Review session and ask your agent to revise Head.</p>
           </div>
         </aside>
       </div>
@@ -206,9 +212,45 @@ onBeforeUnmount(() => {
 <style>
 :root {
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
-  color: #23322c;
-  background: #f5f6f2;
   font-synthesis: none;
+  color-scheme: light;
+  --page: #f5f6f2;
+  --surface: #ffffff;
+  --surface-raised: #f0f3ed;
+  --border: #dce2da;
+  --text: #23322c;
+  --muted: #627366;
+  --line-number: #6b7c69;
+  --accent: #245c46;
+  --accent-text: #ffffff;
+  --accent-soft: #d3e6cf;
+  --addition: #ecf7e9;
+  --deletion: #fff0ec;
+  --warning: #fff1dd;
+  --warning-border: #dfbe82;
+  --focus: #b27b32;
+  color: var(--text);
+  background: var(--page);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #111713;
+    --surface: #18201b;
+    --surface-raised: #202b23;
+    --border: #36483b;
+    --text: #e0e8df;
+    --muted: #acbcad;
+    --line-number: #a0b29e;
+    --accent: #9bd3a9;
+    --accent-text: #102b1c;
+    --accent-soft: #304c36;
+    --addition: #1d3425;
+    --deletion: #3b2623;
+    --warning: #392f1e;
+    --warning-border: #8c7449;
+    --focus: #e7bd77;
+  }
 }
 * {
   box-sizing: border-box;
@@ -224,8 +266,8 @@ button {
   cursor: pointer;
   border: 0;
   border-radius: 6px;
-  background: #245c46;
-  color: white;
+  background: var(--accent);
+  color: var(--accent-text);
   padding: 0.65rem 0.9rem;
   font-size: 0.85rem;
   font-weight: 600;
@@ -236,7 +278,7 @@ button:disabled {
 }
 button:focus-visible,
 a:focus-visible {
-  outline: 3px solid #b27b32;
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
 button:hover:enabled {
@@ -251,14 +293,14 @@ pre {
   align-items: center;
   justify-content: space-between;
   padding: 1.5rem 2rem;
-  background: #fff;
-  border-bottom: 1px solid #dce2da;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
 }
 .eyebrow {
   font-size: 0.65rem;
   font-weight: 750;
   letter-spacing: 0.14em;
-  color: #66776c;
+  color: var(--muted);
   margin: 0 0 0.45rem;
 }
 h1 {
@@ -268,15 +310,15 @@ h1 {
   font-weight: 600;
 }
 .local-badge {
-  border: 1px solid #d9e3d9;
+  border: 1px solid var(--border);
   padding: 0.35rem 0.6rem;
   border-radius: 20px;
   font-size: 0.75rem;
-  color: #456b52;
+  color: var(--muted);
 }
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: minmax(0, 1fr) 260px;
   gap: 1.75rem;
   padding: 1.75rem 2rem;
   max-width: 1800px;
@@ -295,27 +337,25 @@ h1 {
 }
 .review-pair code {
   margin-left: 0.3rem;
-  color: #59715e;
+  color: var(--muted);
 }
 .version-number {
   margin-left: auto;
-  color: #738175;
+  color: var(--muted);
   font-size: 0.75rem;
 }
 .diff-rule {
-  color: #6b776f;
+  color: var(--muted);
   font-size: 0.8rem;
   margin: 0.8rem 0 1.5rem;
 }
 .feedback-panel {
   position: sticky;
   top: 1.5rem;
-  background: #fff;
-  border: 1px solid #dce2da;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 9px;
   padding: 1.25rem;
-  max-height: calc(100vh - 3rem);
-  overflow-y: auto;
 }
 .feedback-heading {
   display: flex;
@@ -329,7 +369,7 @@ h1 {
 }
 .count {
   border-radius: 5px;
-  background: #edf2eb;
+  background: var(--surface-raised);
   font-size: 0.75rem;
   padding: 0.2rem 0.5rem;
 }
@@ -337,35 +377,31 @@ h1 {
 .finish-review p {
   font-size: 0.8rem;
   line-height: 1.6;
-  color: #6b776f;
-}
-.anchor-path {
-  font-family: ui-monospace, monospace;
-  font-size: 0.75rem;
-  overflow-wrap: anywhere;
-  margin-bottom: 0.3rem;
+  color: var(--muted);
 }
 .anchor-position {
   font-size: 0.7rem;
-  color: #6b776f;
+  color: var(--muted);
   margin-top: 0;
 }
 label {
   display: block;
   font-size: 0.8rem;
-  margin: 1rem 0 0.6rem;
+  margin: 0 0 0.6rem;
 }
 textarea {
   width: 100%;
   resize: vertical;
-  border: 1px solid #b7c5b9;
+  border: 1px solid var(--border);
   border-radius: 5px;
   padding: 0.7rem;
   font-size: 0.85rem;
   line-height: 1.5;
+  color: var(--text);
+  background: var(--surface);
 }
 textarea:focus {
-  outline: 2px solid #6f9576;
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 .editor-actions {
@@ -375,17 +411,9 @@ textarea:focus {
   margin-top: 0.6rem;
 }
 .secondary {
-  background: #edf1eb;
-  color: #3f5747;
-}
-.captured-comments {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.captured-comment {
-  border-top: 1px solid #e6ebe3;
-  padding: 0.8rem 0;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
 }
 .comment-body {
   white-space: pre-wrap;
@@ -393,16 +421,8 @@ textarea:focus {
   font-size: 0.85rem;
   line-height: 1.6;
 }
-.quoted-code {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  background: #f4f6f1;
-  padding: 0.6rem;
-  font-size: 0.7rem;
-  border-left: 2px solid #adbea8;
-}
 .finish-review {
-  border-top: 1px solid #e1e7dd;
+  border-top: 1px solid var(--border);
   padding-top: 1rem;
   margin-top: 0.75rem;
 }
@@ -417,16 +437,16 @@ textarea:focus {
 .offer {
   margin: 1.5rem 2rem;
   padding: 1rem;
-  background: #fff1dd;
-  border: 1px solid #dfbe82;
+  background: var(--warning);
+  border: 1px solid var(--warning-border);
   border-radius: 6px;
 }
 .completion {
   max-width: 600px;
   margin: 6rem auto;
   padding: 2rem;
-  background: #fff;
-  border: 1px solid #dce2da;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 9px;
   line-height: 1.6;
 }
@@ -440,7 +460,6 @@ textarea:focus {
   }
   .feedback-panel {
     position: static;
-    max-height: none;
   }
   .topbar {
     padding: 1.25rem 1rem;

@@ -83,7 +83,10 @@ it('captures a Line comment on the selected Side before asking the agent to fix 
       body: 'Keep the original behavior.',
     },
   ]);
-  expect(wrapper.text()).toContain('Keep the original behavior.');
+  const baseRow = wrapper.get('.row[data-side="Base"]');
+  const inlineComment = baseRow.element.nextElementSibling;
+  expect(inlineComment?.classList.contains('inline-comment')).toBe(true);
+  expect(inlineComment?.textContent).toContain('Keep the original behavior.');
   expect(wrapper.text()).toContain('Base line 1');
   await wrapper.get('[data-action="fix-review-comments"]').trigger('click');
   await flushPromises();
@@ -92,11 +95,13 @@ it('captures a Line comment on the selected Side before asking the agent to fix 
   wrapper.unmount();
 });
 
-it('keeps unsaved feedback when capture fails and prevents finishing the Review', async () => {
+it('keeps the draft and takes no Judgment if saving during finish fails', async () => {
+  const judgments: string[] = [];
   vi.stubGlobal('WebSocket', FakeSocket);
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/judgment') judgments.push(url);
       if (init?.method === 'POST')
         throw new Error('Connection lost. Your Line comment was not saved.');
       const body = url.startsWith('/api/diff-version')
@@ -122,7 +127,13 @@ it('keeps unsaved feedback when capture fails and prevents finishing the Review'
   expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe(
     'Do not lose this feedback.',
   );
-  expect(wrapper.get('[data-action="fix-review-comments"]').attributes('disabled')).toBeDefined();
+  expect(wrapper.get('[data-action="fix-review-comments"]').attributes('disabled')).toBeUndefined();
+  await wrapper.get('[data-action="fix-review-comments"]').trigger('click');
+  await flushPromises();
+  expect(judgments).toEqual([]);
+  expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe(
+    'Do not lose this feedback.',
+  );
   expect(wrapper.text()).not.toContain('Review sent to your agent');
   wrapper.unmount();
 });
@@ -188,3 +199,57 @@ it('reconnects a dropped socket without discarding the draft', async () => {
   expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('Still writing.');
   wrapper.unmount();
 });
+
+it.each(['', 'Additional feedback.'])(
+  'finishes with an open draft containing "%s"',
+  async (draft) => {
+    const actions: string[] = [];
+    const saved = {
+      diff_version: 1,
+      anchor: { path: 'src/plan.rs', side: Side.HEAD, start_line: 1, end_line: 1 },
+      body: 'Already saved.',
+      quoted_text: '    new\n',
+    };
+    vi.stubGlobal('WebSocket', FakeSocket);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        let body: Uint8Array;
+        if (url.startsWith('/api/diff-version')) body = DiffVersion.encode(version).finish();
+        else if (url === '/api/review-comment' && init?.method === 'POST') {
+          const request = WriteLineComment.decode(new Uint8Array(init.body as Uint8Array));
+          actions.push(request.body);
+          body = LineComment.encode({ ...request, quoted_text: 'old\n' }).finish();
+        } else if (url === '/api/judgment') {
+          actions.push('Fix review comments');
+          body = new Uint8Array();
+        } else body = ReviewComments.encode({ line_comments: [saved] }).finish();
+        return {
+          ok: true,
+          headers: { get: () => 'application/x-protobuf' },
+          arrayBuffer: async () =>
+            body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength),
+        };
+      }),
+    );
+    const wrapper = mount(App);
+    await flushPromises();
+    await wrapper
+      .get('button[aria-label="Write Line comment on Base line 1 in src/plan.rs"]')
+      .trigger('click');
+    expect(
+      wrapper.get('.inline-editor').element.previousElementSibling?.classList.contains('row'),
+    ).toBe(true);
+    await wrapper.get('textarea').setValue(draft);
+    expect(
+      wrapper.get('[data-action="fix-review-comments"]').attributes('disabled'),
+    ).toBeUndefined();
+    await wrapper.get('[data-action="fix-review-comments"]').trigger('click');
+    await flushPromises();
+    expect(actions).toEqual(
+      draft === '' ? ['Fix review comments'] : [draft, 'Fix review comments'],
+    );
+    expect(wrapper.text()).toContain('Review sent to your agent');
+    wrapper.unmount();
+  },
+);
