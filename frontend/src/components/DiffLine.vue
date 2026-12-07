@@ -11,6 +11,7 @@ const props = defineProps<{
   disabled?: boolean;
   lineComments: LineComment[];
   selectedAnchor: Anchor | null;
+  highlightedLine?: string;
 }>();
 const emit = defineEmits<{ selectLine: [anchor: Anchor] }>();
 const sideName = computed(() => ((props.side ?? props.row.side) === Side.BASE ? 'Base' : 'Head'));
@@ -82,7 +83,8 @@ const captured = computed(() =>
     <span class="change-marker" aria-hidden="true">{{
       row.old_line === undefined ? '+' : row.new_line === undefined ? '−' : ''
     }}</span>
-    <span class="text">{{ row.text }}</span>
+    <span v-if="highlightedLine !== undefined" class="text" v-html="highlightedLine" />
+    <span v-else class="text">{{ row.text }}</span>
   </div>
   <article v-for="(item, index) in captured" :key="index" class="line-comment">
     <p class="anchor-position">

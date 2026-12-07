@@ -32,3 +32,7 @@ become **Outdated** against the new version.
 - The diff starts side by side: **Base** on the left, **Head** on the right, with a Unified option.
   Alignment groups changed rows between context rows without deriving or changing their line
   numbers. Both layouts use the same **Anchor**s and show each saved **Line comment** on its **Side**.
+- Code selection in the side-by-side layout stays on the **Side** where the drag begins, including
+  when the selection is extended after releasing the pointer. Copying produces only selected code
+  from that **Side**, without line numbers, change markers, or **Review comment**s. Syntax colors
+  follow the supplied file text while red and green backgrounds distinguish removals and additions.

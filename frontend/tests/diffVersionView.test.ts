@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import DiffVersionView from '../src/components/DiffVersionView.vue';
 import { DiffVersion, Side } from '../src/gen/review.v1';
 
@@ -51,6 +51,84 @@ function acrossTheWire(version: typeof workedExample) {
 
 describe('the diff view', () => {
   const wrapper = mount(DiffVersionView, { props: { version: acrossTheWire(workedExample) } });
+
+  it.each([
+    ['Base', '# Planning\n- write the diff slice'],
+    ['Head', '# Planning\n- write the diff slice and the fixture'],
+  ])('copies only %s code when a selection crosses adjacent rows', async (side, expected) => {
+    const page = mount(DiffVersionView, {
+      props: { version: acrossTheWire(workedExample) },
+      attachTo: document.body,
+    });
+    const lines = page.get('.file').findAll(`.row[data-side="${side}"] .text`);
+    const first = lines[0]?.element;
+    const last = lines[1]?.element;
+    if (!first || !last) throw new Error('Expected two selectable code lines');
+    await lines[0]?.trigger('pointerdown', { button: 0 });
+    const range = document.createRange();
+    range.setStart(first, 0);
+    range.setEnd(last, last.childNodes.length);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    const setData = vi.fn();
+    const event = new Event('copy', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', { value: { setData } });
+    first.dispatchEvent(event);
+    expect(setData).toHaveBeenCalledWith('text/plain', expected);
+    expect(event.defaultPrevented).toBe(true);
+    selection?.removeAllRanges();
+    page.unmount();
+  });
+
+  it('colors source syntax while retaining the original code text', () => {
+    const page = mount(DiffVersionView, { props: { version: acrossTheWire(workedExample) } });
+    const rust = page.get('.file[data-file="src/message.rs"]');
+    expect(rust.get('.hljs-keyword').text()).toBe('pub');
+    expect(rust.findAll('.text').map((line) => line.element.textContent)).toEqual([
+      'pub fn message() -> String {',
+      '    String::new()',
+      '}',
+    ]);
+    page.unmount();
+  });
+
+  it('keeps multiline token colors and escapes source markup', () => {
+    const source = '/* start\nmiddle\n*/\nconst TEXT: &str = "<img src=x onerror=alert(1)>";\n';
+    const version = {
+      ...workedExample,
+      files: [
+        {
+          path: 'example.rs',
+          base_text: source,
+          head_text: source,
+          hunks: [
+            {
+              old_start: 2,
+              new_start: 2,
+              rows: [
+                { old_line: 2, new_line: 2, side: Side.HEAD, text: 'middle' },
+                {
+                  old_line: 4,
+                  new_line: 4,
+                  side: Side.HEAD,
+                  text: 'const TEXT: &str = "<img src=x onerror=alert(1)>";',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const page = mount(DiffVersionView, { props: { version: acrossTheWire(version) } });
+    expect(page.findAll('.hljs-comment').map((token) => token.text())).toEqual([
+      'middle',
+      'middle',
+    ]);
+    expect(page.find('img').exists()).toBe(false);
+    expect(page.get('.hljs-string').text()).toBe('"<img src=x onerror=alert(1)>"');
+    page.unmount();
+  });
 
   it('starts with Base and Head side by side, aligning changes between context lines', () => {
     expect(wrapper.get('[data-layout="split"]').attributes('aria-pressed')).toBe('true');

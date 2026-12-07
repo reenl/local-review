@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import FileTree from './FileTree.vue';
 import DiffLine from './DiffLine.vue';
+import { highlightSource } from '../highlightSource';
 import { Side } from '../gen/review.v1';
 import type { Anchor, DiffRow, DiffVersion, LineComment } from '../gen/review.v1';
 
@@ -18,6 +19,61 @@ const emit = defineEmits<{ selectLine: [anchor: Anchor] }>();
 const selectedPath = ref<string | null>(null);
 
 const layout = ref<'split' | 'unified'>('split');
+const selectionSide = ref<'Base' | 'Head' | null>(null);
+const highlighted = computed(() =>
+  props.version.files.map((file) => ({
+    base: highlightSource(file.old_path ?? file.path, file.base_text),
+    head: highlightSource(file.path, file.head_text),
+  })),
+);
+
+function highlightedLine(index: number, row: DiffRow, side: Side = row.side): string | undefined {
+  const source = highlighted.value[index];
+  const number = side === Side.BASE ? row.old_line : row.new_line;
+  if (source === undefined || number === undefined) return undefined;
+  const line = (side === Side.BASE ? source.base : source.head)?.[number - 1];
+  return line?.text === row.text ? line.html : undefined;
+}
+
+function startSelection(event: PointerEvent): void {
+  if (event.button !== 0 || !(event.target instanceof Element)) return;
+  const code = event.target.closest('.row .text');
+  const side = code?.closest<HTMLElement>('.row')?.dataset.side;
+  selectionSide.value = side === 'Base' || side === 'Head' ? side : null;
+  if (code !== null) window.getSelection()?.removeAllRanges();
+}
+
+function copySelection(event: ClipboardEvent): void {
+  if (event.target instanceof Element && event.target.closest('textarea, input, [contenteditable]'))
+    return;
+  const selection = window.getSelection();
+  if (
+    selection === null ||
+    selection.isCollapsed ||
+    selection.rangeCount === 0 ||
+    event.clipboardData === null
+  )
+    return;
+  const range = selection.getRangeAt(0);
+  const root = event.currentTarget as HTMLElement;
+  const lines: string[] = [];
+  for (const code of root.querySelectorAll<HTMLElement>('.row .text')) {
+    if (
+      layout.value === 'split' &&
+      code.closest<HTMLElement>('.row')?.dataset.side !== selectionSide.value
+    )
+      continue;
+    if (!range.intersectsNode(code)) continue;
+    const part = document.createRange();
+    part.selectNodeContents(code);
+    if (code.contains(range.startContainer)) part.setStart(range.startContainer, range.startOffset);
+    if (code.contains(range.endContainer)) part.setEnd(range.endContainer, range.endOffset);
+    lines.push(part.cloneContents().textContent ?? '');
+  }
+  if (lines.length === 0) return;
+  event.preventDefault();
+  event.clipboardData.setData('text/plain', lines.join('\n'));
+}
 
 type SplitRow = { base: DiffRow | undefined; head: DiffRow | undefined };
 
@@ -54,7 +110,13 @@ function shown(number: number | undefined): string {
 </script>
 
 <template>
-  <section class="diff-version" :data-version="version.number">
+  <section
+    class="diff-version"
+    :data-version="version.number"
+    :data-selection-side="selectionSide"
+    @pointerdown="startSelection"
+    @copy="copySelection"
+  >
     <FileTree :files="version.files" :selected-path="selectedPath" @select="navigateFile" />
     <div class="file-content">
       <div class="diff-layout" role="group" aria-label="Diff layout">
@@ -113,6 +175,9 @@ function shown(number: number | undefined): string {
                 <DiffLine
                   v-if="row !== undefined"
                   :row="row"
+                  :highlighted-line="
+                    highlightedLine(index, row, sideIndex === 0 ? Side.BASE : Side.HEAD)
+                  "
                   :path="file.path"
                   :version="version.number"
                   :side="sideIndex === 0 ? Side.BASE : Side.HEAD"
@@ -130,6 +195,7 @@ function shown(number: number | undefined): string {
               v-for="(row, rowIndex) in hunk.rows"
               :key="rowIndex"
               :row="row"
+              :highlighted-line="highlightedLine(index, row)"
               :path="file.path"
               :version="version.number"
               :disabled="disabled"
@@ -156,6 +222,31 @@ function shown(number: number | undefined): string {
 }
 .file-content {
   min-width: 0;
+  user-select: none;
+}
+.file-content .text,
+.file-content .line-comment,
+.file-content .inline-editor {
+  user-select: text;
+}
+.diff-version[data-selection-side='Base'] .split-row[data-side='Head'] .text,
+.diff-version[data-selection-side='Head'] .split-row[data-side='Base'] .text {
+  user-select: none;
+}
+.split-cell:empty {
+  background: var(--empty-side);
+}
+.split-cell:has(> .addition) {
+  background: var(--addition);
+}
+.split-cell:has(> .deletion) {
+  background: var(--deletion);
+}
+.deletion .old-line {
+  background: var(--deletion-gutter);
+}
+.addition .new-line {
+  background: var(--addition-gutter);
 }
 .diff-layout {
   display: flex;
