@@ -23,3 +23,8 @@ become **Outdated** against the new version.
 - This finished view lives only in the open tab. The CLI writes the review output and exits normally;
   the page stops reconnecting, and refreshing it after exit is not supported. Keeping the view open
   does not keep the **Review session** active or allow its **Judgment** to change.
+- The compact header stays visible while scrolling. Its **Review** button opens the review controls
+  in a modal; closing it preserves drafts and returns to the same diff. Changed files appear in a
+  collapsible folder tree on the left. Filtering that tree narrows navigation without hiding code,
+  and selecting a file scrolls it below the header. After a **Judgment**, the modal shows the
+  **Outcome** and saved **Review comment**s while the file tree and diff stay available.

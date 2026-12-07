@@ -64,6 +64,27 @@ describe('the page a Review session opens', () => {
     expect(host.textContent).toContain('line 1');
   });
 
+  it('opens review controls from the header and keeps a draft when the modal closes', async () => {
+    const page = await mountReviewPage();
+    const diff = page.get('.diff-version').element;
+    const dialog = page.get('dialog');
+    expect((dialog.element as HTMLDialogElement).open).toBe(false);
+    expect(page.text()).not.toContain('Local · Offline');
+    await page.get('.review-toggle').trigger('click');
+    expect((dialog.element as HTMLDialogElement).open).toBe(true);
+    expect(page.get('.review-toggle').attributes('aria-expanded')).toBe('true');
+    await page.get('#generic-comment').setValue('Keep this draft.');
+    await page.get('[aria-label="Close review"]').trigger('click');
+    expect((dialog.element as HTMLDialogElement).open).toBe(false);
+    expect(page.get('.review-toggle').attributes('aria-expanded')).toBe('false');
+    await page.get('.review-toggle').trigger('click');
+    expect((page.get('#generic-comment').element as HTMLTextAreaElement).value).toBe(
+      'Keep this draft.',
+    );
+    expect(page.get('.diff-version').element).toBe(diff);
+    page.unmount();
+  });
+
   it('banners a newer Diff version and never redraws what it shows', async () => {
     const host = await openReviewPage();
 

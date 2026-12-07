@@ -52,18 +52,32 @@ function acrossTheWire(version: typeof workedExample) {
 describe('the diff view', () => {
   const wrapper = mount(DiffVersionView, { props: { version: acrossTheWire(workedExample) } });
 
-  it('lists the changed files before their contents', () => {
-    const listed = wrapper.findAll('ol.files li');
-    expect(listed.map((item) => item.text().trim())).toEqual([
+  it('groups the changed files into folders beside their contents', () => {
+    const listed = wrapper.findAll('.files button');
+    expect(listed.map((item) => item.attributes('title'))).toEqual([
       'notes/planning.md',
       'src/message.rs',
     ]);
 
     const sections = wrapper.findAll('section.file');
     expect(sections).toHaveLength(2);
-    const order = wrapper.findAll('ol.files li, section.file').map((node) => node.element.tagName);
-    expect(order).toEqual(['LI', 'LI', 'SECTION', 'SECTION']);
-    expect(wrapper.find('ol.files').html()).toContain('notes/planning.md');
+    expect(wrapper.findAll('.files summary').map((item) => item.attributes('title'))).toEqual([
+      'notes',
+      'src',
+    ]);
+    expect(wrapper.get('.files button').text()).toBe('planning.md');
+  });
+
+  it('filters the file tree without removing any code from the diff', async () => {
+    const page = mount(DiffVersionView, { props: { version: acrossTheWire(workedExample) } });
+    await page.get('input[type="search"]').setValue('SRC/MESSAGE');
+    expect(page.findAll('.files button').map((item) => item.text())).toEqual(['message.rs']);
+    expect(page.findAll('.file')).toHaveLength(2);
+    await page.get('input').setValue('does-not-exist');
+    expect(page.get('.files').text()).toContain('No matching files.');
+    await page.get('input').setValue('');
+    expect(page.findAll('.files button')).toHaveLength(2);
+    page.unmount();
   });
 
   it('draws each file hunks in file order', () => {

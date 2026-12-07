@@ -92,6 +92,7 @@ it('captures a Line comment on the selected Side before asking the agent to fix 
   const diff = wrapper.get('.diff-version').element;
   const hunk = wrapper.get('.hunk').element;
   hunk.scrollLeft = 120;
+  await wrapper.get('.review-toggle').trigger('click');
   await wrapper.get('[data-action="fix-review-comments"]').trigger('click');
   await flushPromises();
   expect(judgments).toEqual([{ kind: JudgmentKind.FIX_REVIEW_COMMENTS }]);
@@ -141,6 +142,7 @@ it('keeps the draft and takes no Judgment if saving during finish fails', async 
     'Do not lose this feedback.',
   );
   expect(wrapper.get('[data-action="fix-review-comments"]').attributes('disabled')).toBeUndefined();
+  await wrapper.get('.review-toggle').trigger('click');
   await wrapper.get('[data-action="fix-review-comments"]').trigger('click');
   await flushPromises();
   expect(judgments).toEqual([]);
@@ -258,6 +260,7 @@ it.each(['', 'Additional feedback.'])(
     expect(
       wrapper.get('[data-action="fix-review-comments"]').attributes('disabled'),
     ).toBeUndefined();
+    await wrapper.get('.review-toggle').trigger('click');
     await wrapper.get('[data-action="fix-review-comments"]').trigger('click');
     await flushPromises();
     expect(actions).toEqual(
@@ -301,6 +304,7 @@ it('approves with no Review comments', async () => {
   vi.useFakeTimers();
   socket.disconnect();
   expect(wrapper.get('[data-action="approve"]').attributes('disabled')).toBeUndefined();
+  await wrapper.get('.review-toggle').trigger('click');
   await wrapper.get('[data-action="approve"]').trigger('click');
   await flushPromises();
   expect(judgments).toEqual([{ kind: JudgmentKind.APPROVE }]);
@@ -343,8 +347,10 @@ it('sends a Generic comment draft with Fix review comments without selecting a l
     }),
   );
   const wrapper = await mountReviewPage();
+  await wrapper.get('.review-toggle').trigger('click');
   await wrapper.get('#generic-comment').setValue('Explain the overall approach.');
   expect(wrapper.get('[data-action="fix-review-comments"]').attributes('disabled')).toBeUndefined();
+  await wrapper.get('.review-toggle').trigger('click');
   await wrapper.get('[data-action="fix-review-comments"]').trigger('click');
   await flushPromises();
   expect(actions).toEqual(['Explain the overall approach.', 'Fix review comments']);
