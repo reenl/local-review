@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, nextTick } from 'vue';
 import App from '../src/App.vue';
-import { DiffVersion, DiffVersionOffer, Side } from '../src/gen/review.v1';
+import { DiffVersion, DiffVersionOffer, ReviewComments, Side } from '../src/gen/review.v1';
 import type { VersionSelector } from '../src/api/diffVersion';
 import { FakeSocket, lastOpenedSocket, socketFrame } from './fakeSocket';
 
@@ -56,6 +56,11 @@ describe('the page a Review session opens', () => {
     requested.selectors.length = 0;
     document.body.innerHTML = '';
     vi.stubGlobal('WebSocket', FakeSocket);
+    vi.stubGlobal('fetch', async () => ({
+      ok: true,
+      headers: { get: () => 'application/x-protobuf' },
+      arrayBuffer: async () => ReviewComments.encode({ line_comments: [] }).finish().buffer,
+    }));
   });
 
   it('shows the Diff version it fetched from the Review session', async () => {

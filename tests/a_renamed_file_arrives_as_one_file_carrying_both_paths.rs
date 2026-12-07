@@ -58,6 +58,6 @@ fn a_renamed_file_arrives_as_one_file_carrying_both_paths() -> TestResult {
     );
 
     review.interrupt()?;
-    assert!(review.wait()?.success());
+    assert_eq!(review.wait()?.code(), Some(130));
     Ok(())
 }

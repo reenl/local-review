@@ -38,7 +38,7 @@ fn review_prints_a_stable_url_line_on_stdout() -> TestResult {
     assert!(port > 0, "review offered port {port}");
 
     review.interrupt()?;
-    assert!(review.wait()?.success());
+    assert_eq!(review.wait()?.code(), Some(130));
     Ok(())
 }
 
@@ -58,7 +58,7 @@ fn review_names_the_pair_it_was_given() -> TestResult {
     assert!(review.origin.starts_with(LOCALHOST_PREFIX));
 
     review.interrupt()?;
-    assert!(review.wait()?.success());
+    assert_eq!(review.wait()?.code(), Some(130));
     Ok(())
 }
 

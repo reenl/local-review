@@ -43,6 +43,6 @@ fn the_review_serves_its_own_page_and_assets() -> TestResult {
     }
 
     review.interrupt()?;
-    assert!(review.wait()?.success());
+    assert_eq!(review.wait()?.code(), Some(130));
     Ok(())
 }

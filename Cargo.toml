@@ -30,7 +30,7 @@ git2 = "0.21.0"
 prost = "0.13.5"
 rust-embed = { version = "8.14.0", features = ["mime-guess"] }
 thiserror = "2"
-tokio = { version = "1.53.2", features = ["macros", "net", "rt", "signal", "time"] }
+tokio = { version = "1.53.2", features = ["macros", "net", "rt", "signal", "sync", "time"] }
 
 [build-dependencies]
 prost-build = "0.13.5"

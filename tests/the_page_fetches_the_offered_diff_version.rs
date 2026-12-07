@@ -67,6 +67,6 @@ fn the_page_fetches_the_diff_version_the_socket_offers() -> TestResult {
     assert_eq!(file_paths(&offered), file_paths(&shown));
 
     review.interrupt()?;
-    assert!(review.wait()?.success());
+    assert_eq!(review.wait()?.code(), Some(12));
     Ok(())
 }

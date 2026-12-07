@@ -44,7 +44,7 @@ fn the_api_serves_nothing_but_a_diff_version() -> TestResult {
     }
 
     review.interrupt()?;
-    assert!(review.wait()?.success());
+    assert_eq!(review.wait()?.code(), Some(130));
     Ok(())
 }
 
@@ -66,6 +66,6 @@ fn no_response_is_readable_from_a_page_that_is_not_the_reviews_own() -> TestResu
     }
 
     review.interrupt()?;
-    assert!(review.wait()?.success());
+    assert_eq!(review.wait()?.code(), Some(130));
     Ok(())
 }

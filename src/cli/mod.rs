@@ -66,8 +66,17 @@ fn open_review_session(
             ask_the_desktop_to_open(&origin);
         }
     };
-    match protocol::serve(listener, session, announce) {
-        Ok(()) => ExitCode::SUCCESS,
+    match protocol::serve(listener, Arc::clone(&session), announce) {
+        Ok(()) => match session.conclusion() {
+            Ok(conclusion) => {
+                output.write_line(&conclusion.markdown);
+                ExitCode::from(conclusion.exit_code)
+            }
+            Err(error) => {
+                errors.write_error_line(&error.to_string());
+                ExitCode::FAILURE
+            }
+        },
         Err(error) => {
             errors.write_error_line(&format!("the Review session ended: {error}"));
             ExitCode::FAILURE

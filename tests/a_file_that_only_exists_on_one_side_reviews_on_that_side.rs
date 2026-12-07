@@ -68,7 +68,7 @@ fn an_added_file_reviews_with_rows_on_the_head_side_only() -> TestResult {
     );
 
     review.interrupt()?;
-    assert!(review.wait()?.success());
+    assert_eq!(review.wait()?.code(), Some(130));
     Ok(())
 }
 
@@ -105,6 +105,6 @@ fn a_deleted_file_reviews_with_rows_on_the_base_side_only() -> TestResult {
     );
 
     review.interrupt()?;
-    assert!(review.wait()?.success());
+    assert_eq!(review.wait()?.code(), Some(130));
     Ok(())
 }

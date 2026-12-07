@@ -44,7 +44,7 @@ fn the_websocket_accepts_the_origin_the_review_served() -> TestResult {
     let status = handshake_status(&socket::socket_url(&review.origin), Some(&review.origin))?;
     assert_eq!(status, 101);
     review.interrupt()?;
-    assert!(review.wait()?.success());
+    assert_eq!(review.wait()?.code(), Some(12));
     Ok(())
 }
 
@@ -57,7 +57,7 @@ fn the_websocket_accepts_the_same_page_spelled_as_localhost() -> TestResult {
     let status = handshake_status(&socket::socket_url(&review.origin), Some(&localhost))?;
     assert_eq!(status, 101);
     review.interrupt()?;
-    assert!(review.wait()?.success());
+    assert_eq!(review.wait()?.code(), Some(12));
     Ok(())
 }
 
@@ -69,7 +69,7 @@ fn the_websocket_accepts_a_handshake_that_carries_no_origin() -> TestResult {
     let status = handshake_status(&socket::socket_url(&review.origin), None)?;
     assert_eq!(status, 101);
     review.interrupt()?;
-    assert!(review.wait()?.success());
+    assert_eq!(review.wait()?.code(), Some(12));
     Ok(())
 }
 
@@ -83,6 +83,6 @@ fn the_websocket_refuses_a_page_that_is_not_the_reviews_own() -> TestResult {
         assert_eq!(status, 403, "{stranger} was accepted");
     }
     review.interrupt()?;
-    assert!(review.wait()?.success());
+    assert_eq!(review.wait()?.code(), Some(130));
     Ok(())
 }
