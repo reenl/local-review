@@ -188,10 +188,6 @@ onBeforeUnmount(() => {
   </p>
   <div v-if="version !== null" class="workspace">
     <div class="diff-panel">
-      <p class="diff-rule">
-        Changes from the merge base to Head.
-        <template v-if="!finished">Select a line number to write a Line comment.</template>
-      </p>
       <DiffVersionView
         :version="version"
         :line-comments="captured"

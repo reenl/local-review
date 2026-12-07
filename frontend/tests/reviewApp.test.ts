@@ -88,6 +88,8 @@ describe('the page a Review session opens', () => {
     expect(page.get('.topbar .review-pair').text()).toContain('Head test-head-');
     expect(page.find('.workspace .review-pair').exists()).toBe(false);
     expect(page.find('.topbar .tree-toggle').exists()).toBe(false);
+    expect(page.find('.file-content .tree-toggle').exists()).toBe(true);
+    expect(page.text()).not.toContain('Changes from the merge base to Head.');
     expect(page.get('.tree-toggle').element.nextElementSibling?.getAttribute('data-layout')).toBe(
       'split',
     );

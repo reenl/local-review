@@ -128,41 +128,6 @@ function shown(number: number | undefined): string {
     @pointerdown="startSelection"
     @copy="copySelection"
   >
-    <div class="diff-layout" role="group" aria-label="Diff controls">
-      <button
-        type="button"
-        class="tree-toggle secondary"
-        aria-controls="file-tree"
-        :aria-expanded="!treeCollapsed"
-        :aria-label="treeCollapsed ? 'Show file tree' : 'Hide file tree'"
-        :title="treeCollapsed ? 'Show file tree' : 'Hide file tree'"
-        @click="treeCollapsed = !treeCollapsed"
-      >
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
-          <rect x="2" y="3" width="16" height="14" rx="2" />
-          <path d="M7 3v14" />
-        </svg>
-      </button>
-
-      <button
-        type="button"
-        class="secondary"
-        data-layout="split"
-        :aria-pressed="layout === 'split'"
-        @click="layout = 'split'"
-      >
-        Side by side
-      </button>
-      <button
-        type="button"
-        class="secondary"
-        data-layout="unified"
-        :aria-pressed="layout === 'unified'"
-        @click="layout = 'unified'"
-      >
-        Unified
-      </button>
-    </div>
     <FileTree
       id="file-tree"
       v-show="!treeCollapsed"
@@ -171,6 +136,41 @@ function shown(number: number | undefined): string {
       @select="navigateFile"
     />
     <div class="file-content">
+      <div class="diff-layout" role="group" aria-label="Diff controls">
+        <button
+          type="button"
+          class="tree-toggle secondary"
+          aria-controls="file-tree"
+          :aria-expanded="!treeCollapsed"
+          :aria-label="treeCollapsed ? 'Show file tree' : 'Hide file tree'"
+          :title="treeCollapsed ? 'Show file tree' : 'Hide file tree'"
+          @click="treeCollapsed = !treeCollapsed"
+        >
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
+            <rect x="2" y="3" width="16" height="14" rx="2" />
+            <path d="M7 3v14" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="secondary"
+          data-layout="split"
+          :aria-pressed="layout === 'split'"
+          @click="layout = 'split'"
+        >
+          Side by side
+        </button>
+        <button
+          type="button"
+          class="secondary"
+          data-layout="unified"
+          :aria-pressed="layout === 'unified'"
+          @click="layout = 'unified'"
+        >
+          Unified
+        </button>
+      </div>
       <section
         v-for="(file, index) in version.files"
         :id="`file-${index}`"
@@ -285,7 +285,7 @@ function shown(number: number | undefined): string {
   background: var(--addition-gutter);
 }
 .diff-layout {
-  grid-column: 1 / -1;
+  margin-bottom: 0.75rem;
   display: flex;
   justify-content: flex-end;
   gap: 0.35rem;

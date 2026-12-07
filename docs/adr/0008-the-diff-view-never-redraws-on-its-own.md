@@ -24,9 +24,10 @@ become **Outdated** against the new version.
   the page stops reconnecting, and refreshing it after exit is not supported. Keeping the view open
   does not keep the **Review session** active or allow its **Judgment** to change.
 - The **Review** fills the browser width. The compact header stays visible while scrolling and
-  displays **Base**, **Head**, and the **Diff version**. A full-width toolbar places the file tree
-  toggle at the far left and the diff layout controls at the far right. Hiding the tree gives the
-  code its width back; reopening it preserves the filter and expanded folders.
+  displays **Base**, **Head**, and the **Diff version**. The file tree sits beside the code column;
+  a toolbar above the code places the tree toggle at its left edge and layout controls at its right
+  edge. Hiding the tree gives the code its width back; reopening it preserves the filter and expanded
+  folders.
   Its **Review** button opens the review controls
   in a popover anchored below the button, keeping the code interactive. Escape or an outside click
   dismisses it while preserving drafts. Changed files appear in a

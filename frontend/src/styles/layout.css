@@ -138,11 +138,6 @@ h1 {
   color: var(--muted);
   font-size: 0.75rem;
 }
-.diff-rule {
-  color: var(--muted);
-  font-size: 0.8rem;
-  margin: 0 0 1rem;
-}
 .feedback-panel {
   position: fixed;
   inset: auto;
