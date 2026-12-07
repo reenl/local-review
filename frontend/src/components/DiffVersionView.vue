@@ -27,7 +27,7 @@ function anchoredHere(anchor: Anchor | undefined | null, path: string, row: Diff
     : anchor.end_line === row.new_line;
 }
 
-function commentsHere(path: string, row: DiffRow): LineComment[] {
+function lineCommentsHere(path: string, row: DiffRow): LineComment[] {
   return props.lineComments.filter(
     (item) => item.diff_version === props.version.number && anchoredHere(item.anchor, path, row),
   );
@@ -115,15 +115,15 @@ function shown(number: number | undefined): string {
             <span class="text">{{ row.text }}</span>
           </div>
           <article
-            v-for="(item, commentIndex) in commentsHere(file.path, row)"
-            :key="commentIndex"
-            class="inline-comment"
+            v-for="(item, lineCommentIndex) in lineCommentsHere(file.path, row)"
+            :key="lineCommentIndex"
+            class="line-comment"
           >
             <p class="anchor-position">
               {{ item.anchor?.side === Side.BASE ? 'Base' : 'Head' }} line
               {{ item.anchor?.start_line }} · Saved
             </p>
-            <p class="comment-body">{{ item.body }}</p>
+            <p class="line-comment-body">{{ item.body }}</p>
           </article>
           <div v-if="anchoredHere(selectedAnchor, file.path, row)" class="inline-editor">
             <slot name="editor" />
@@ -226,7 +226,7 @@ function shown(number: number | undefined): string {
   color: var(--muted);
   padding: 0.5rem 1rem;
 }
-.inline-comment,
+.line-comment,
 .inline-editor {
   margin: 0.6rem 1rem 0.8rem 6rem;
   padding: 1rem 1.25rem;
@@ -236,11 +236,11 @@ function shown(number: number | undefined): string {
   background: var(--surface-raised);
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
 }
-.inline-comment .comment-body {
+.line-comment .line-comment-body {
   margin-bottom: 0;
 }
 @media (max-width: 600px) {
-  .inline-comment,
+  .line-comment,
   .inline-editor {
     margin-left: 1rem;
   }

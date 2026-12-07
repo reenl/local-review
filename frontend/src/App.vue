@@ -415,7 +415,7 @@ textarea:focus {
   color: var(--text);
   border: 1px solid var(--border);
 }
-.comment-body {
+.line-comment-body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: 0.85rem;

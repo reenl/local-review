@@ -84,9 +84,9 @@ it('captures a Line comment on the selected Side before asking the agent to fix 
     },
   ]);
   const baseRow = wrapper.get('.row[data-side="Base"]');
-  const inlineComment = baseRow.element.nextElementSibling;
-  expect(inlineComment?.classList.contains('inline-comment')).toBe(true);
-  expect(inlineComment?.textContent).toContain('Keep the original behavior.');
+  const lineComment = baseRow.element.nextElementSibling;
+  expect(lineComment?.classList.contains('line-comment')).toBe(true);
+  expect(lineComment?.textContent).toContain('Keep the original behavior.');
   expect(wrapper.text()).toContain('Base line 1');
   await wrapper.get('[data-action="fix-review-comments"]').trigger('click');
   await flushPromises();
