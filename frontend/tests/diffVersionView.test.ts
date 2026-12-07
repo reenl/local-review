@@ -275,14 +275,20 @@ describe('the diff view', () => {
   });
 
   it('filters the file tree without removing any code from the diff', async () => {
-    const page = mount(DiffVersionView, { props: { version: acrossTheWire(workedExample) } });
+    const page = mount(DiffVersionView, {
+      props: { version: acrossTheWire(workedExample) },
+      attachTo: document.body,
+    });
     await page.get('input[type="search"]').setValue('SRC/MESSAGE');
-    expect(page.findAll('.files button').map((item) => item.text())).toEqual(['message.rs']);
+    expect(page.findAll('.file-tree button').map((item) => item.text())).toEqual(['message.rs']);
     expect(page.findAll('.file')).toHaveLength(2);
     await page.get('input').setValue('does-not-exist');
     expect(page.get('.files').text()).toContain('No matching files.');
-    await page.get('input').setValue('');
-    expect(page.findAll('.files button')).toHaveLength(2);
+    await page.get('[aria-label="Clear file filter"]').trigger('click');
+    expect((page.get('input').element as HTMLInputElement).value).toBe('');
+    expect(document.activeElement).toBe(page.get('input').element);
+    expect(page.find('[aria-label="Clear file filter"]').exists()).toBe(false);
+    expect(page.findAll('.file-tree button')).toHaveLength(2);
     page.unmount();
   });
 

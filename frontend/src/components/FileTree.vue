@@ -13,6 +13,12 @@ export type FileNode = {
 const props = defineProps<{ files: DiffFile[]; selectedPath: string | null }>();
 const emit = defineEmits<{ select: [index: number] }>();
 const filter = ref('');
+const filterInput = ref<HTMLInputElement | null>(null);
+
+function clearFilter(): void {
+  filter.value = '';
+  filterInput.value?.focus();
+}
 
 function sortNodes(nodes: FileNode[]): FileNode[] {
   nodes.sort(
@@ -47,10 +53,28 @@ const nodes = computed(() => {
 
 <template>
   <nav class="files" aria-label="Changed files">
-    <label class="file-filter">
-      <span class="visually-hidden">Filter changed files</span>
-      <input v-model="filter" type="search" placeholder="Filter files…" />
-    </label>
+    <div class="file-filter">
+      <label for="file-filter-input" class="visually-hidden">Filter changed files</label>
+      <input
+        id="file-filter-input"
+        ref="filterInput"
+        v-model="filter"
+        type="search"
+        placeholder="Filter files…"
+      />
+      <button
+        v-if="filter !== ''"
+        type="button"
+        class="clear-filter"
+        aria-label="Clear file filter"
+        title="Clear file filter"
+        @click="clearFilter"
+      >
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+          <path d="m4 4 8 8m0-8-8 8" />
+        </svg>
+      </button>
+    </div>
     <FileTreeBranch
       v-if="nodes.length > 0"
       :key="filter"
@@ -73,17 +97,44 @@ const nodes = computed(() => {
   scrollbar-width: thin;
 }
 .file-filter {
+  position: relative;
   margin-bottom: 1rem;
 }
 .file-filter input {
+  display: block;
   width: 100%;
   min-width: 0;
-  padding: 0.55rem 0.7rem;
+  min-height: 2.75rem;
+  padding: 0.55rem 3rem 0.55rem 0.7rem;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--surface);
   color: var(--text);
   font: inherit;
+}
+.file-filter input::-webkit-search-cancel-button {
+  display: none;
+}
+.clear-filter {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  bottom: 2px;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  padding: 0.5rem;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.clear-filter:hover {
+  background: var(--surface-raised);
+}
+.clear-filter svg {
+  width: 1rem;
+  height: 1rem;
+  stroke-width: 1.75;
 }
 .file-filter input:focus-visible {
   outline: 2px solid var(--focus);
