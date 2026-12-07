@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue';
+import FileTree from './FileTree.vue';
+import DiffLine from './DiffLine.vue';
+import { highlightSource } from '../highlightSource';
 import { Side } from '../gen/review.v1';
 import type { Anchor, DiffRow, DiffVersion, LineComment } from '../gen/review.v1';
 
@@ -12,28 +16,101 @@ const props = withDefaults(
   { lineComments: () => [], selectedAnchor: null },
 );
 const emit = defineEmits<{ selectLine: [anchor: Anchor] }>();
+const selectedPath = ref<string | null>(null);
+const treeCollapsed = ref(false);
 
-function sideName(row: DiffRow): string {
-  if (row.side === Side.BASE) {
-    return 'Base';
+const layout = ref<'split' | 'unified'>('split');
+const selectionSide = ref<'Base' | 'Head' | null>(null);
+const highlighted = computed(() =>
+  props.version.files.map((file) => ({
+    base: highlightSource(file.old_path ?? file.path, file.base_text),
+    head: highlightSource(file.path, file.head_text),
+  })),
+);
+
+function highlightedLine(index: number, row: DiffRow, side: Side = row.side): string | undefined {
+  const source = highlighted.value[index];
+  const number = side === Side.BASE ? row.old_line : row.new_line;
+  if (source === undefined || number === undefined) return undefined;
+  const line = (side === Side.BASE ? source.base : source.head)?.[number - 1];
+  return line?.text === row.text ? line.html : undefined;
+}
+
+function startSelection(event: PointerEvent): void {
+  if (event.button !== 0 || !(event.target instanceof Element)) return;
+  const code = event.target.closest('.row .text');
+  const selection = window.getSelection();
+  if (
+    code !== null &&
+    event.shiftKey &&
+    selectionSide.value !== null &&
+    selection !== null &&
+    selection.rangeCount > 0
+  )
+    return;
+  const side = code?.closest<HTMLElement>('.row')?.dataset.side;
+  selectionSide.value = side === 'Base' || side === 'Head' ? side : null;
+  if (code !== null) selection?.removeAllRanges();
+}
+
+function copySelection(event: ClipboardEvent): void {
+  if (event.target instanceof Element && event.target.closest('textarea, input, [contenteditable]'))
+    return;
+  const selection = window.getSelection();
+  if (
+    selection === null ||
+    selection.isCollapsed ||
+    selection.rangeCount === 0 ||
+    event.clipboardData === null
+  )
+    return;
+  const range = selection.getRangeAt(0);
+  const root = event.currentTarget as HTMLElement;
+  const lines: string[] = [];
+  for (const code of root.querySelectorAll<HTMLElement>('.row .text')) {
+    if (
+      layout.value === 'split' &&
+      code.closest<HTMLElement>('.row')?.dataset.side !== selectionSide.value
+    )
+      continue;
+    if (!range.intersectsNode(code)) continue;
+    const part = document.createRange();
+    part.selectNodeContents(code);
+    if (code.contains(range.startContainer)) part.setStart(range.startContainer, range.startOffset);
+    if (code.contains(range.endContainer)) part.setEnd(range.endContainer, range.endOffset);
+    lines.push(part.cloneContents().textContent ?? '');
   }
-  return row.side === Side.HEAD ? 'Head' : 'Unspecified';
+  if (lines.length === 0) return;
+  event.preventDefault();
+  event.clipboardData.setData('text/plain', lines.join('\n'));
 }
 
-function anchoredHere(anchor: Anchor | undefined | null, path: string, row: DiffRow): boolean {
-  if (anchor?.path !== path) return false;
-  return anchor.side === Side.BASE
-    ? anchor.end_line === row.old_line
-    : anchor.end_line === row.new_line;
-}
+type SplitRow = { base: DiffRow | undefined; head: DiffRow | undefined };
 
-function lineCommentsHere(path: string, row: DiffRow): LineComment[] {
-  return props.lineComments.filter(
-    (item) => item.diff_version === props.version.number && anchoredHere(item.anchor, path, row),
-  );
+function splitRows(rows: DiffRow[]): SplitRow[] {
+  const pairs: SplitRow[] = [];
+  let removed: DiffRow[] = [];
+  let added: DiffRow[] = [];
+  function flush(): void {
+    for (let index = 0; index < Math.max(removed.length, added.length); index++) {
+      pairs.push({ base: removed[index], head: added[index] });
+    }
+    removed = [];
+    added = [];
+  }
+  for (const row of rows) {
+    if (row.old_line !== undefined && row.new_line !== undefined) {
+      flush();
+      pairs.push({ base: row, head: row });
+    } else if (row.old_line !== undefined) removed.push(row);
+    else added.push(row);
+  }
+  flush();
+  return pairs;
 }
 
 function navigateFile(index: number): void {
+  selectedPath.value = props.version.files[index]?.path ?? null;
   document.getElementById(`file-${index}`)?.scrollIntoView({ block: 'start' });
 }
 
@@ -43,124 +120,232 @@ function shown(number: number | undefined): string {
 </script>
 
 <template>
-  <section class="diff-version" :data-version="version.number">
-    <ol class="files">
-      <li v-for="(file, index) in version.files" :key="file.path" :data-file="file.path">
-        <button type="button" @click="navigateFile(index)">{{ file.path }}</button>
-      </li>
-    </ol>
-    <section
-      v-for="(file, index) in version.files"
-      :id="`file-${index}`"
-      :key="file.path"
-      class="file"
-      :data-file="file.path"
-    >
-      <h2>
-        <span v-if="file.old_path">{{ file.old_path }} → </span>{{ file.path }}
-      </h2>
-      <p v-if="file.hunks.length === 0" class="no-hunks">No text hunks in this file.</p>
-      <div
-        v-for="(hunk, hunkIndex) in file.hunks"
-        :key="hunkIndex"
-        class="hunk"
-        :data-file="file.path"
-        :data-old-start="shown(hunk.old_start)"
-        :data-new-start="shown(hunk.new_start)"
-      >
-        <template v-for="(row, rowIndex) in hunk.rows" :key="rowIndex">
-          <div
-            class="row"
-            :data-file="file.path"
-            :data-side="sideName(row)"
-            :class="{ addition: row.old_line === undefined, deletion: row.new_line === undefined }"
-            :data-old-line="shown(row.old_line)"
-            :data-new-line="shown(row.new_line)"
-          >
-            <span class="old-line"
-              ><button
-                v-if="row.old_line !== undefined"
-                class="line-number"
-                :disabled="disabled"
-                :aria-label="`Write Line comment on Base line ${row.old_line} in ${file.path}`"
-                @click="
-                  emit('selectLine', {
-                    path: file.path,
-                    side: Side.BASE,
-                    start_line: row.old_line,
-                    end_line: row.old_line,
-                  })
-                "
-              >
-                {{ row.old_line }}
-              </button></span
-            >
-            <span class="new-line"
-              ><button
-                v-if="row.new_line !== undefined"
-                class="line-number"
-                :disabled="disabled"
-                :aria-label="`Write Line comment on Head line ${row.new_line} in ${file.path}`"
-                @click="
-                  emit('selectLine', {
-                    path: file.path,
-                    side: Side.HEAD,
-                    start_line: row.new_line,
-                    end_line: row.new_line,
-                  })
-                "
-              >
-                {{ row.new_line }}
-              </button></span
-            >
-            <span class="change-marker" aria-hidden="true">{{
-              row.old_line === undefined ? '+' : row.new_line === undefined ? '−' : ''
-            }}</span>
-            <span class="text">{{ row.text }}</span>
-          </div>
-          <article
-            v-for="(item, lineCommentIndex) in lineCommentsHere(file.path, row)"
-            :key="lineCommentIndex"
-            class="line-comment"
-          >
-            <p class="anchor-position">
-              {{ item.anchor?.side === Side.BASE ? 'Base' : 'Head' }} line
-              {{ item.anchor?.start_line }} · Saved
-            </p>
-            <p class="line-comment-body">{{ item.body }}</p>
-          </article>
-          <div v-if="anchoredHere(selectedAnchor, file.path, row)" class="inline-editor">
-            <slot name="editor" />
-          </div>
-        </template>
+  <section
+    class="diff-version"
+    :class="{ 'tree-collapsed': treeCollapsed }"
+    :data-version="version.number"
+    :data-selection-side="selectionSide"
+    @pointerdown="startSelection"
+    @copy="copySelection"
+  >
+    <FileTree
+      id="file-tree"
+      v-show="!treeCollapsed"
+      :files="version.files"
+      :selected-path="selectedPath"
+      @select="navigateFile"
+    />
+    <div class="file-content">
+      <div class="diff-layout" role="group" aria-label="Diff controls">
+        <button
+          type="button"
+          class="tree-toggle secondary"
+          aria-controls="file-tree"
+          :aria-expanded="!treeCollapsed"
+          :aria-label="treeCollapsed ? 'Show file tree' : 'Hide file tree'"
+          :title="treeCollapsed ? 'Show file tree' : 'Hide file tree'"
+          @click="treeCollapsed = !treeCollapsed"
+        >
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
+            <rect x="2" y="3" width="16" height="14" rx="2" />
+            <path d="M7 3v14" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="secondary"
+          data-layout="split"
+          :aria-pressed="layout === 'split'"
+          @click="layout = 'split'"
+        >
+          Side by side
+        </button>
+        <button
+          type="button"
+          class="secondary"
+          data-layout="unified"
+          :aria-pressed="layout === 'unified'"
+          @click="layout = 'unified'"
+        >
+          Unified
+        </button>
       </div>
-    </section>
+      <section
+        v-for="(file, index) in version.files"
+        :id="`file-${index}`"
+        :key="file.path"
+        class="file"
+        :data-file="file.path"
+      >
+        <h2>
+          <span v-if="file.old_path">{{ file.old_path }} → </span>{{ file.path }}
+        </h2>
+        <div v-if="layout === 'split' && file.hunks.length > 0" class="split-heading">
+          <span>Base</span><span>Head</span>
+        </div>
+        <p v-if="file.hunks.length === 0" class="no-hunks">No text hunks in this file.</p>
+        <div
+          v-for="(hunk, hunkIndex) in file.hunks"
+          :key="hunkIndex"
+          class="hunk"
+          :data-file="file.path"
+          :data-old-start="shown(hunk.old_start)"
+          :data-new-start="shown(hunk.new_start)"
+        >
+          <template v-if="layout === 'split'">
+            <div
+              v-for="(pair, pairIndex) in splitRows(hunk.rows)"
+              :key="pairIndex"
+              class="split-pair"
+            >
+              <div
+                v-for="(row, sideIndex) in [pair.base, pair.head]"
+                :key="sideIndex"
+                class="split-cell"
+              >
+                <DiffLine
+                  v-if="row !== undefined"
+                  :row="row"
+                  :highlighted-line="
+                    highlightedLine(index, row, sideIndex === 0 ? Side.BASE : Side.HEAD)
+                  "
+                  :path="file.path"
+                  :version="version.number"
+                  :side="sideIndex === 0 ? Side.BASE : Side.HEAD"
+                  :disabled="disabled"
+                  :line-comments="lineComments"
+                  :selected-anchor="selectedAnchor"
+                  @select-line="emit('selectLine', $event)"
+                  ><template #editor><slot name="editor" /></template
+                ></DiffLine>
+              </div>
+            </div>
+          </template>
+          <template v-else>
+            <DiffLine
+              v-for="(row, rowIndex) in hunk.rows"
+              :key="rowIndex"
+              :row="row"
+              :highlighted-line="highlightedLine(index, row)"
+              :path="file.path"
+              :version="version.number"
+              :disabled="disabled"
+              :line-comments="lineComments"
+              :selected-anchor="selectedAnchor"
+              @select-line="emit('selectLine', $event)"
+              ><template #editor><slot name="editor" /></template
+            ></DiffLine>
+          </template>
+        </div>
+      </section>
+    </div>
   </section>
 </template>
 
 <style>
 .diff-version {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 1.25rem;
+  row-gap: 0.75rem;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 0.8rem;
 }
-.files {
-  list-style: none;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin-bottom: 1.5rem;
+.file-content {
+  min-width: 0;
+  user-select: none;
 }
-.files button {
-  display: block;
-  color: var(--muted);
-  text-decoration: none;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--surface);
+.diff-version.tree-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+.file-content .text,
+.file-content .line-comment,
+.file-content .inline-editor {
+  user-select: text;
+}
+.diff-version[data-selection-side='Base'] .split-row[data-side='Head'] .text,
+.diff-version[data-selection-side='Head'] .split-row[data-side='Base'] .text {
+  user-select: none;
+}
+.split-cell:empty {
+  background: var(--empty-side);
+}
+.split-cell:has(> .addition) {
+  background: var(--addition);
+}
+.split-cell:has(> .deletion) {
+  background: var(--deletion);
+}
+.deletion .old-line {
+  background: var(--deletion-gutter);
+}
+.addition .new-line {
+  background: var(--addition-gutter);
+}
+.diff-layout {
+  margin-bottom: 0.75rem;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.35rem;
+}
+.diff-layout button {
+  font: inherit;
   padding: 0.4rem 0.6rem;
+}
+.diff-layout .tree-toggle {
+  display: grid;
+  place-items: center;
+  margin-right: auto;
+  padding: 0.4rem;
+}
+.tree-toggle svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  stroke-width: 1.5;
+}
+.diff-layout button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.split-heading,
+.split-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.split-heading {
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
   font-size: 0.7rem;
+}
+.split-heading span {
+  padding: 0.5rem 1rem;
+}
+.split-heading span + span,
+.split-cell + .split-cell {
+  border-left: 1px solid var(--border);
+}
+.split-cell {
+  min-width: 0;
+}
+.row.split-row {
+  grid-template-columns: 3rem 1.25rem minmax(0, 1fr);
+  min-width: 0;
+}
+.split-row .text {
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.split-cell .line-comment,
+.split-cell .inline-editor {
+  margin: 0.6rem;
+  padding: 0.75rem;
+}
+@media (max-width: 700px) {
+  .diff-version {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .file {
   background: var(--surface);
@@ -168,7 +353,7 @@ function shown(number: number | undefined): string {
   border-radius: 7px;
   margin-bottom: 1.5rem;
   overflow: hidden;
-  scroll-margin-top: 1rem;
+  scroll-margin-top: calc(var(--header-height) + 1rem);
 }
 .file h2 {
   font-size: 0.8rem;

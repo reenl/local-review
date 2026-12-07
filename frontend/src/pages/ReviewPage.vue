@@ -18,8 +18,6 @@ import type {
 } from '../gen/review.v1';
 import { openReviewSocket } from '../reviewSocket';
 
-const emit = defineEmits<{ complete: [judgment: JudgmentKind] }>();
-
 const failure = ref<string | null>(null);
 const offer = ref<DiffVersionOffer | null>(null);
 const version = ref<DiffVersion | null>(null);
@@ -31,11 +29,18 @@ const anchor = ref<Anchor | null>(null);
 const draft = ref('');
 const hasDraft = computed(() => draft.value.trim() !== '' || genericDraft.value.trim() !== '');
 const busy = ref(false);
-const finished = ref(false);
+const judgment = ref<JudgmentKind | null>(null);
+const finished = computed(() => judgment.value !== null);
 const editor = ref<HTMLTextAreaElement | null>(null);
+const reviewPopover = ref<HTMLElement | null>(null);
+const reviewOpen = ref(false);
 let socket: WebSocket | null = null;
 let reconnect: ReturnType<typeof setTimeout> | null = null;
 let unmounted = false;
+
+function updateReviewOpen(event: Event): void {
+  reviewOpen.value = (event as ToggleEvent).newState === 'open';
+}
 
 function connect(): void {
   if (finished.value || unmounted) return;
@@ -49,7 +54,7 @@ function connect(): void {
 }
 
 function selectLine(selected: Anchor): void {
-  if (busy.value || (anchor.value !== null && draft.value.trim() !== '')) return;
+  if (finished.value || busy.value || (anchor.value !== null && draft.value.trim() !== '')) return;
   anchor.value = selected;
   draft.value = '';
   failure.value = null;
@@ -69,7 +74,7 @@ async function captureDraft(): Promise<void> {
 }
 
 async function saveLineComment(): Promise<void> {
-  if (busy.value || draft.value.trim() === '') return;
+  if (finished.value || busy.value || draft.value.trim() === '') return;
   busy.value = true;
   failure.value = null;
   try {
@@ -89,7 +94,7 @@ async function captureGenericDraft(): Promise<void> {
 }
 
 async function saveGenericComment(): Promise<void> {
-  if (busy.value || genericDraft.value.trim() === '') return;
+  if (finished.value || busy.value || genericDraft.value.trim() === '') return;
   busy.value = true;
   failure.value = null;
   try {
@@ -102,7 +107,7 @@ async function saveGenericComment(): Promise<void> {
 }
 
 async function finish(kind: JudgmentKind): Promise<void> {
-  if (busy.value) return;
+  if (finished.value || busy.value) return;
   if (
     kind === JudgmentKind.FIX_REVIEW_COMMENTS &&
     reviewCommentCount.value === 0 &&
@@ -115,10 +120,11 @@ async function finish(kind: JudgmentKind): Promise<void> {
     if (anchor.value !== null && draft.value.trim() !== '') await captureDraft();
     await captureGenericDraft();
     await takeJudgment(kind);
-    finished.value = true;
+    judgment.value = kind;
+    if (reconnect !== null) clearTimeout(reconnect);
+    socket?.close(1000);
     anchor.value = null;
     draft.value = '';
-    emit('complete', kind);
   } catch (error) {
     failure.value = error instanceof Error ? error.message : String(error);
   } finally {
@@ -151,27 +157,42 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <p v-if="failure !== null" class="failure" role="alert">{{ failure }}</p>
-  <p v-if="offer !== null" class="offer">A newer Diff version is available: {{ offer.number }}.</p>
+  <header class="topbar">
+    <h1>Local Review</h1>
+    <div v-if="version !== null" class="review-pair">
+      <span
+        >Base <code :title="version.base_oid">{{ version.base_oid.slice(0, 10) }}</code></span
+      >
+      <span aria-hidden="true">→</span>
+      <span
+        >Head <code :title="version.head_oid">{{ version.head_oid.slice(0, 10) }}</code></span
+      >
+      <span class="version-number">Diff version {{ version.number }}</span>
+    </div>
+    <button
+      type="button"
+      class="review-toggle"
+      aria-haspopup="dialog"
+      aria-controls="review-panel"
+      popovertarget="review-panel"
+      :aria-expanded="reviewOpen"
+      :disabled="version === null"
+    >
+      Review <span v-if="reviewCommentCount > 0" class="count">{{ reviewCommentCount }}</span>
+      <span aria-hidden="true">▾</span>
+    </button>
+  </header>
+  <p v-if="failure !== null && !reviewOpen" class="failure" role="alert">{{ failure }}</p>
+  <p v-if="offer !== null && !finished" class="offer">
+    A newer Diff version is available: {{ offer.number }}.
+  </p>
   <div v-if="version !== null" class="workspace">
     <div class="diff-panel">
-      <div class="review-pair">
-        <span
-          >Base <code>{{ version.base_oid.slice(0, 10) }}</code></span
-        ><span>→</span>
-        <span
-          >Head <code>{{ version.head_oid.slice(0, 10) }}</code></span
-        >
-        <span class="version-number">Diff version {{ version.number }}</span>
-      </div>
-      <p class="diff-rule">
-        Changes from the merge base to Head. Select a line number to write a Line comment.
-      </p>
       <DiffVersionView
         :version="version"
         :line-comments="captured"
         :selected-anchor="anchor"
-        :disabled="busy || anchor !== null"
+        :disabled="finished || busy || anchor !== null"
         @select-line="selectLine"
       >
         <template #editor>
@@ -208,65 +229,103 @@ onBeforeUnmount(() => {
         </template>
       </DiffVersionView>
     </div>
-    <aside class="feedback-panel">
-      <div class="feedback-heading">
-        <h2>Your review</h2>
-        <span class="count">{{ reviewCommentCount }}</span>
-      </div>
-      <p v-if="captured.length === 0" class="empty-feedback">
-        Use a line number for feedback on code, or write a Generic comment below.
-      </p>
-      <p v-else class="empty-feedback">
-        {{ captured.length }} saved
-        {{ captured.length === 1 ? 'Line comment' : 'Line comments' }} in the diff.
-      </p>
-      <div class="generic-comments">
-        <article v-for="(item, index) in genericComments" :key="index" class="generic-comment">
-          <p class="anchor-position">Generic comment · Saved</p>
-          <p class="generic-comment-body">{{ item.body }}</p>
-        </article>
-        <form @submit.prevent="saveGenericComment">
-          <label for="generic-comment">Generic comment</label>
-          <textarea
-            id="generic-comment"
-            v-model="genericDraft"
-            :disabled="busy"
-            rows="4"
-            placeholder="Feedback on the Review as a whole…"
-          />
-          <button type="submit" class="secondary" :disabled="busy || genericDraft.trim() === ''">
-            Save Generic comment
-          </button>
-        </form>
-      </div>
-      <div class="finish-review">
-        <button
-          data-action="fix-review-comments"
-          :disabled="busy || (reviewCommentCount === 0 && !hasDraft)"
-          @click="finish(JudgmentKind.FIX_REVIEW_COMMENTS)"
-        >
-          Fix review comments
-        </button>
-        <button
-          data-action="approve"
-          class="secondary"
-          :disabled="busy"
-          @click="finish(JudgmentKind.APPROVE)"
-        >
-          Approve
-        </button>
-        <p class="approval-effect">
-          Approve attempts to push the reviewed Head to origin. No force push.
-        </p>
-        <p v-if="hasDraft">Written drafts will be saved when you finish.</p>
-        <p v-else>Finish this Review session and ask your agent to revise Head.</p>
-      </div>
-    </aside>
   </div>
   <p v-else-if="failure === null" class="loading">Opening your diff…</p>
+  <section
+    id="review-panel"
+    ref="reviewPopover"
+    class="feedback-panel"
+    popover="auto"
+    role="dialog"
+    aria-labelledby="review-title"
+    @beforetoggle="updateReviewOpen"
+  >
+    <div class="feedback-heading">
+      <h2 id="review-title">
+        Your review <span class="count">{{ reviewCommentCount }}</span>
+      </h2>
+      <button
+        type="button"
+        class="close-review secondary"
+        aria-label="Close review"
+        autofocus
+        @click="reviewPopover?.hidePopover()"
+      >
+        ✕
+      </button>
+    </div>
+    <p v-if="failure !== null" class="failure" role="alert">{{ failure }}</p>
+    <div v-if="finished" class="review-outcome" role="status">
+      <template v-if="judgment === JudgmentKind.APPROVE">
+        <h3>Review approved</h3>
+        <p>Any Review comments are follow-up work. The terminal reports the push result.</p>
+      </template>
+      <template v-else>
+        <h3>Fix review comments requested</h3>
+        <p>Your Review comments have been sent to your agent.</p>
+      </template>
+    </div>
+    <p v-if="captured.length === 0 && !finished" class="empty-feedback">
+      Use a line number for feedback on code, or write a Generic comment below.
+    </p>
+    <p v-else-if="captured.length > 0" class="empty-feedback">
+      {{ captured.length }} saved {{ captured.length === 1 ? 'Line comment' : 'Line comments' }} in
+      the diff.
+    </p>
+    <div class="generic-comments">
+      <article v-for="(item, index) in genericComments" :key="index" class="generic-comment">
+        <p class="anchor-position">Generic comment · Saved</p>
+        <p class="generic-comment-body">{{ item.body }}</p>
+      </article>
+      <form v-if="!finished" @submit.prevent="saveGenericComment">
+        <label for="generic-comment">Generic comment</label>
+        <textarea
+          id="generic-comment"
+          v-model="genericDraft"
+          :disabled="busy"
+          rows="4"
+          placeholder="Feedback on the Review as a whole…"
+        />
+        <button type="submit" class="secondary" :disabled="busy || genericDraft.trim() === ''">
+          Save Generic comment
+        </button>
+      </form>
+    </div>
+    <div v-if="!finished" class="finish-review">
+      <button
+        data-action="fix-review-comments"
+        :disabled="busy || (reviewCommentCount === 0 && !hasDraft)"
+        @click="finish(JudgmentKind.FIX_REVIEW_COMMENTS)"
+      >
+        Fix review comments
+      </button>
+      <button
+        data-action="approve"
+        class="secondary"
+        :disabled="busy"
+        @click="finish(JudgmentKind.APPROVE)"
+      >
+        Approve
+      </button>
+      <p class="approval-effect">
+        Approve attempts to push the reviewed Head to origin. No force push.
+      </p>
+      <p v-if="hasDraft">Written drafts will be saved when you finish.</p>
+      <p v-else>Finish this Review session and ask your agent to revise Head.</p>
+    </div>
+  </section>
 </template>
 
 <style scoped>
+.review-outcome {
+  border-left: 3px solid var(--accent);
+  padding-left: 1rem;
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+.review-outcome h3 {
+  font-size: inherit;
+}
 .generic-comments {
   margin-top: 1.25rem;
 }

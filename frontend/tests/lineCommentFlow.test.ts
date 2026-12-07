@@ -89,10 +89,23 @@ it('captures a Line comment on the selected Side before asking the agent to fix 
   expect(lineComment?.classList.contains('line-comment')).toBe(true);
   expect(lineComment?.textContent).toContain('Keep the original behavior.');
   expect(wrapper.text()).toContain('Base line 1');
+  const diff = wrapper.get('.diff-version').element;
+  const hunk = wrapper.get('.hunk').element;
+  hunk.scrollLeft = 120;
+  await wrapper.get('.review-toggle').trigger('click');
   await wrapper.get('[data-action="fix-review-comments"]').trigger('click');
   await flushPromises();
   expect(judgments).toEqual([{ kind: JudgmentKind.FIX_REVIEW_COMMENTS }]);
-  expect(wrapper.text()).toContain('Review sent to your agent');
+  expect(wrapper.get('[role="status"]').text()).toContain('Fix review comments requested');
+  expect(wrapper.get('.diff-version').element).toBe(diff);
+  expect(wrapper.get('.hunk').element.scrollLeft).toBe(120);
+  expect(wrapper.get('.line-comment').element).toBe(lineComment);
+  expect(wrapper.find('textarea').exists()).toBe(false);
+  expect(wrapper.find('[data-action="fix-review-comments"]').exists()).toBe(false);
+  expect(wrapper.find('[data-action="approve"]').exists()).toBe(false);
+  expect(wrapper.get('.line-number').attributes('disabled')).toBeDefined();
+  await wrapper.get('.line-number').trigger('click');
+  expect(wrapper.find('.inline-editor').exists()).toBe(false);
   wrapper.unmount();
 });
 
@@ -129,13 +142,14 @@ it('keeps the draft and takes no Judgment if saving during finish fails', async 
     'Do not lose this feedback.',
   );
   expect(wrapper.get('[data-action="fix-review-comments"]').attributes('disabled')).toBeUndefined();
+  await wrapper.get('.review-toggle').trigger('click');
   await wrapper.get('[data-action="fix-review-comments"]').trigger('click');
   await flushPromises();
   expect(judgments).toEqual([]);
   expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe(
     'Do not lose this feedback.',
   );
-  expect(wrapper.text()).not.toContain('Review sent to your agent');
+  expect(wrapper.find('[role="status"]').exists()).toBe(false);
   wrapper.unmount();
 });
 
@@ -246,12 +260,13 @@ it.each(['', 'Additional feedback.'])(
     expect(
       wrapper.get('[data-action="fix-review-comments"]').attributes('disabled'),
     ).toBeUndefined();
+    await wrapper.get('.review-toggle').trigger('click');
     await wrapper.get('[data-action="fix-review-comments"]').trigger('click');
     await flushPromises();
     expect(actions).toEqual(
       draft === '' ? ['Fix review comments'] : [draft, 'Fix review comments'],
     );
-    expect(wrapper.text()).toContain('Review sent to your agent');
+    expect(wrapper.text()).toContain('Fix review comments requested');
     wrapper.unmount();
   },
 );
@@ -278,11 +293,32 @@ it('approves with no Review comments', async () => {
   );
   const wrapper = await mountReviewPage();
   await flushPromises();
+  const diff = wrapper.get('.diff-version').element;
+  const file = wrapper.get('.file').element;
+  const scrollIntoView = vi.fn();
+  Object.defineProperty(file, 'scrollIntoView', { value: scrollIntoView, configurable: true });
+  document.body.appendChild(wrapper.element);
+  const socket = FakeSocket.opened.at(-1);
+  if (!socket) throw new Error('Review socket never opened');
+  const openedCount = FakeSocket.opened.length;
+  vi.useFakeTimers();
+  socket.disconnect();
   expect(wrapper.get('[data-action="approve"]').attributes('disabled')).toBeUndefined();
+  await wrapper.get('.review-toggle').trigger('click');
   await wrapper.get('[data-action="approve"]').trigger('click');
   await flushPromises();
   expect(judgments).toEqual([{ kind: JudgmentKind.APPROVE }]);
-  expect(wrapper.text()).toContain('Review approved');
+  expect(wrapper.get('[role="status"]').text()).toContain('Review approved');
+  expect(wrapper.get('.diff-version').element).toBe(diff);
+  expect(wrapper.find('[data-action="approve"]').exists()).toBe(false);
+  expect(wrapper.find('textarea').exists()).toBe(false);
+  expect(wrapper.get('.line-number').attributes('disabled')).toBeDefined();
+  expect(wrapper.get('.files button').attributes('disabled')).toBeUndefined();
+  await wrapper.get('.files button').trigger('click');
+  expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(FakeSocket.opened.length).toBe(openedCount);
+  expect(socket.closed).toContain(1000);
   wrapper.unmount();
 });
 
@@ -311,11 +347,14 @@ it('sends a Generic comment draft with Fix review comments without selecting a l
     }),
   );
   const wrapper = await mountReviewPage();
+  await wrapper.get('.review-toggle').trigger('click');
   await wrapper.get('#generic-comment').setValue('Explain the overall approach.');
   expect(wrapper.get('[data-action="fix-review-comments"]').attributes('disabled')).toBeUndefined();
   await wrapper.get('[data-action="fix-review-comments"]').trigger('click');
   await flushPromises();
   expect(actions).toEqual(['Explain the overall approach.', 'Fix review comments']);
-  expect(wrapper.text()).toContain('Review sent to your agent');
+  expect(wrapper.text()).toContain('Fix review comments requested');
+  expect(wrapper.get('.generic-comment').text()).toContain('Explain the overall approach.');
+  expect(wrapper.find('#generic-comment').exists()).toBe(false);
   wrapper.unmount();
 });

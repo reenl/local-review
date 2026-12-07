@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import DiffVersionView from '../src/components/DiffVersionView.vue';
 import { DiffVersion, Side } from '../src/gen/review.v1';
 
@@ -52,18 +52,265 @@ function acrossTheWire(version: typeof workedExample) {
 describe('the diff view', () => {
   const wrapper = mount(DiffVersionView, { props: { version: acrossTheWire(workedExample) } });
 
-  it('lists the changed files before their contents', () => {
-    const listed = wrapper.findAll('ol.files li');
-    expect(listed.map((item) => item.text().trim())).toEqual([
+  it.each([
+    ['Base', '# Planning\n- write the diff slice'],
+    ['Head', '# Planning\n- write the diff slice and the fixture'],
+  ])('copies only %s code when a selection crosses adjacent rows', async (side, expected) => {
+    const page = mount(DiffVersionView, {
+      props: { version: acrossTheWire(workedExample) },
+      attachTo: document.body,
+    });
+    const lines = page.get('.file').findAll(`.row[data-side="${side}"] .text`);
+    const first = lines[0]?.element;
+    const last = lines[1]?.element;
+    if (!first || !last) throw new Error('Expected two selectable code lines');
+    await lines[0]?.trigger('pointerdown', { button: 0 });
+    const range = document.createRange();
+    range.setStart(first, 0);
+    range.setEnd(last, last.childNodes.length);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    const setData = vi.fn();
+    const event = new Event('copy', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', { value: { setData } });
+    first.dispatchEvent(event);
+    expect(setData).toHaveBeenCalledWith('text/plain', expected);
+    expect(event.defaultPrevented).toBe(true);
+    selection?.removeAllRanges();
+    page.unmount();
+  });
+
+  it('colors source syntax while retaining the original code text', () => {
+    const page = mount(DiffVersionView, { props: { version: acrossTheWire(workedExample) } });
+    const rust = page.get('.file[data-file="src/message.rs"]');
+    expect(rust.get('.hljs-keyword').text()).toBe('pub');
+    expect(rust.findAll('.text').map((line) => line.element.textContent)).toEqual([
+      'pub fn message() -> String {',
+      '    String::new()',
+      '}',
+    ]);
+    page.unmount();
+  });
+
+  it.each(['Base', 'Head'])(
+    'keeps the original Side when Shift+click extends toward %s',
+    async (side) => {
+      const page = mount(DiffVersionView, {
+        props: { version: acrossTheWire(workedExample) },
+        attachTo: document.body,
+      });
+      const first = page.get('.row[data-side="Base"] .text');
+      await first.trigger('pointerdown', { button: 0 });
+      const range = document.createRange();
+      range.selectNodeContents(first.element);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      const anchor = selection?.anchorNode;
+      await first.trigger('pointerup', { button: 0 });
+      await page
+        .get(`.row[data-side="${side}"] .text`)
+        .trigger('pointerdown', { button: 0, shiftKey: true });
+      expect(page.get('.diff-version').attributes('data-selection-side')).toBe('Base');
+      expect(selection?.rangeCount).toBe(1);
+      expect(selection?.anchorNode).toBe(anchor);
+      selection?.removeAllRanges();
+      page.unmount();
+    },
+  );
+
+  it('keeps multiline token colors and escapes source markup', () => {
+    const source = '/* start\nmiddle\n*/\nconst TEXT: &str = "<img src=x onerror=alert(1)>";\n';
+    const version = {
+      ...workedExample,
+      files: [
+        {
+          path: 'example.rs',
+          base_text: source,
+          head_text: source,
+          hunks: [
+            {
+              old_start: 2,
+              new_start: 2,
+              rows: [
+                { old_line: 2, new_line: 2, side: Side.HEAD, text: 'middle' },
+                {
+                  old_line: 4,
+                  new_line: 4,
+                  side: Side.HEAD,
+                  text: 'const TEXT: &str = "<img src=x onerror=alert(1)>";',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const page = mount(DiffVersionView, { props: { version: acrossTheWire(version) } });
+    expect(page.findAll('.hljs-comment').map((token) => token.text())).toEqual([
+      'middle',
+      'middle',
+    ]);
+    expect(page.find('img').exists()).toBe(false);
+    expect(page.get('.hljs-string').text()).toBe('"<img src=x onerror=alert(1)>"');
+    page.unmount();
+  });
+
+  it('starts with Base and Head side by side, aligning changes between context lines', () => {
+    expect(wrapper.get('[data-layout="split"]').attributes('aria-pressed')).toBe('true');
+    const pairs = wrapper.get('.file').findAll('.split-pair');
+    expect(pairs).toHaveLength(3);
+    expect(pairs[0]?.findAll('.text').map((item) => item.text())).toEqual([
+      '# Planning',
+      '# Planning',
+    ]);
+    expect(pairs[1]?.get('[data-side="Base"] .text').text()).toBe('- write the diff slice');
+    expect(pairs[1]?.get('[data-side="Head"] .text').text()).toBe(
+      '- write the diff slice and the fixture',
+    );
+    expect(wrapper.findAll('.file')[1]?.findAll('.split-pair')).toHaveLength(3);
+    expect(wrapper.findAll('.file')[1]?.findAll('[data-side="Base"]')).toHaveLength(0);
+  });
+
+  it('pads unequal changes without shifting the next context row', () => {
+    const version = {
+      ...workedExample,
+      files: [
+        {
+          path: 'changed.rs',
+          base_text: '',
+          head_text: '',
+          hunks: [
+            {
+              old_start: 9,
+              new_start: 19,
+              rows: [
+                { old_line: 9, new_line: 19, side: Side.HEAD, text: 'before' },
+                { old_line: 10, side: Side.BASE, text: 'removed' },
+                { new_line: 20, side: Side.HEAD, text: 'added one' },
+                { new_line: 21, side: Side.HEAD, text: 'added two' },
+                { new_line: 22, side: Side.HEAD, text: 'added three' },
+                { old_line: 11, new_line: 23, side: Side.HEAD, text: 'after' },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const page = mount(DiffVersionView, { props: { version: acrossTheWire(version) } });
+    expect(
+      page.findAll('.split-pair').map((pair) => pair.findAll('.text').map((text) => text.text())),
+    ).toEqual([
+      ['before', 'before'],
+      ['removed', 'added one'],
+      ['added two'],
+      ['added three'],
+      ['after', 'after'],
+    ]);
+    page.unmount();
+  });
+
+  it('keeps context Line comments and selection on their own Side in both layouts', async () => {
+    const baseAnchor = { path: 'changed.rs', side: Side.BASE, start_line: 4, end_line: 4 };
+    const headAnchor = { path: 'changed.rs', side: Side.HEAD, start_line: 9, end_line: 9 };
+    const version = {
+      ...workedExample,
+      files: [
+        {
+          path: 'changed.rs',
+          base_text: '',
+          head_text: '',
+          hunks: [
+            {
+              old_start: 4,
+              new_start: 9,
+              rows: [{ old_line: 4, new_line: 9, side: Side.HEAD, text: 'context' }],
+            },
+          ],
+        },
+      ],
+    };
+    const page = mount(DiffVersionView, {
+      props: {
+        version: acrossTheWire(version),
+        selectedAnchor: baseAnchor,
+        lineComments: [
+          { diff_version: 7, anchor: baseAnchor, body: 'On Base.', quoted_text: 'context' },
+          { diff_version: 7, anchor: headAnchor, body: 'On Head.', quoted_text: 'context' },
+        ],
+      },
+      slots: { editor: '<textarea aria-label="Line comment draft">Draft</textarea>' },
+    });
+    const cells = page.findAll('.split-cell');
+    expect(cells[0]?.get('.line-comment').text()).toContain('On Base.');
+    expect(cells[1]?.get('.line-comment').text()).toContain('On Head.');
+    expect(page.findAll('.line-comment')).toHaveLength(2);
+    expect(cells[0]?.find('.inline-editor').exists()).toBe(true);
+    expect(cells[1]?.find('.inline-editor').exists()).toBe(false);
+    await page
+      .get('[aria-label="Write Line comment on Head line 9 in changed.rs"]')
+      .trigger('click');
+    expect(page.emitted('selectLine')).toEqual([[headAnchor]]);
+    await page.get('[data-layout="unified"]').trigger('click');
+    expect(page.findAll('.line-comment')).toHaveLength(2);
+    expect(page.findAll('.inline-editor')).toHaveLength(1);
+    page.unmount();
+  });
+
+  it('groups the changed files into folders beside their contents', () => {
+    const listed = wrapper.findAll('.files button');
+    expect(listed.map((item) => item.attributes('title'))).toEqual([
       'notes/planning.md',
       'src/message.rs',
     ]);
 
     const sections = wrapper.findAll('section.file');
     expect(sections).toHaveLength(2);
-    const order = wrapper.findAll('ol.files li, section.file').map((node) => node.element.tagName);
-    expect(order).toEqual(['LI', 'LI', 'SECTION', 'SECTION']);
-    expect(wrapper.find('ol.files').html()).toContain('notes/planning.md');
+    expect(wrapper.findAll('.files summary').map((item) => item.attributes('title'))).toEqual([
+      'notes',
+      'src',
+    ]);
+    expect(wrapper.get('.files button').text()).toBe('planning.md');
+  });
+
+  it('filters the file tree without removing any code from the diff', async () => {
+    const page = mount(DiffVersionView, {
+      props: { version: acrossTheWire(workedExample) },
+      attachTo: document.body,
+    });
+    await page.get('input[type="search"]').setValue('SRC/MESSAGE');
+    expect(page.findAll('.file-tree button').map((item) => item.text())).toEqual(['message.rs']);
+    expect(page.findAll('.file')).toHaveLength(2);
+    await page.get('input').setValue('does-not-exist');
+    expect(page.get('.files').text()).toContain('No matching files.');
+    await page.get('[aria-label="Clear file filter"]').trigger('click');
+    expect((page.get('input').element as HTMLInputElement).value).toBe('');
+    expect(document.activeElement).toBe(page.get('input').element);
+    expect(page.find('[aria-label="Clear file filter"]').exists()).toBe(false);
+    expect(page.findAll('.file-tree button')).toHaveLength(2);
+    page.unmount();
+  });
+
+  it.each([
+    ['config', 'config/app.toml'],
+    ['config/app.toml', 'config'],
+  ])('keeps both files reachable when %s and %s share a folder path', (first, second) => {
+    const version = {
+      ...workedExample,
+      files: [first, second].map((path) => ({
+        path,
+        hunks: [],
+        base_text: '',
+        head_text: '',
+      })),
+    };
+    const page = mount(DiffVersionView, { props: { version: acrossTheWire(version) } });
+    expect(page.findAll('.files button').map((item) => item.attributes('title'))).toEqual([
+      'config/app.toml',
+      'config',
+    ]);
+    page.unmount();
   });
 
   it('draws each file hunks in file order', () => {
@@ -80,8 +327,11 @@ describe('the diff view', () => {
     ]);
   });
 
-  it('shows old_line, new_line and Side on every row', () => {
-    const rows = wrapper.findAll('.row').map((row) => ({
+  it('can switch to Unified with old_line, new_line and Side on every row', async () => {
+    const page = mount(DiffVersionView, { props: { version: acrossTheWire(workedExample) } });
+    await page.get('[data-layout="unified"]').trigger('click');
+    expect(page.find('.split-pair').exists()).toBe(false);
+    const rows = page.findAll('.row').map((row) => ({
       oldLine: row.attributes('data-old-line'),
       newLine: row.attributes('data-new-line'),
       side: row.attributes('data-side'),
@@ -106,6 +356,7 @@ describe('the diff view', () => {
       { oldLine: '', newLine: '2', side: 'Head', text: '    String::new()' },
       { oldLine: '', newLine: '3', side: 'Head', text: '}' },
     ]);
+    page.unmount();
   });
 
   it('leaves the anchor coordinates reachable in the DOM', () => {

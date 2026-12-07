@@ -64,6 +64,52 @@ describe('the page a Review session opens', () => {
     expect(host.textContent).toContain('line 1');
   });
 
+  it('opens review controls from the header and keeps a draft when the popover closes', async () => {
+    const page = await mountReviewPage();
+    const diff = page.get('.diff-version').element;
+    expect(page.get('.review-toggle').attributes('aria-expanded')).toBe('false');
+    expect(page.text()).not.toContain('Local · Offline');
+    await page.get('.review-toggle').trigger('click');
+    expect(page.get('.review-toggle').attributes('aria-expanded')).toBe('true');
+    await page.get('#generic-comment').setValue('Keep this draft.');
+    await page.get('[aria-label="Close review"]').trigger('click');
+    expect(page.get('.review-toggle').attributes('aria-expanded')).toBe('false');
+    await page.get('.review-toggle').trigger('click');
+    expect((page.get('#generic-comment').element as HTMLTextAreaElement).value).toBe(
+      'Keep this draft.',
+    );
+    expect(page.get('.diff-version').element).toBe(diff);
+    page.unmount();
+  });
+
+  it('keeps Base and Head in the header and preserves the file tree when it is hidden', async () => {
+    const page = await mountReviewPage();
+    expect(page.get('.topbar .review-pair').text()).toContain('Base test-base-');
+    expect(page.get('.topbar .review-pair').text()).toContain('Head test-head-');
+    expect(page.find('.workspace .review-pair').exists()).toBe(false);
+    expect(page.find('.topbar .tree-toggle').exists()).toBe(false);
+    expect(page.find('.file-content .tree-toggle').exists()).toBe(true);
+    expect(page.text()).not.toContain('Changes from the merge base to Head.');
+    expect(page.get('.tree-toggle').element.nextElementSibling?.getAttribute('data-layout')).toBe(
+      'split',
+    );
+    const code = page.get('.file-content').element;
+    const tree = page.get('#file-tree').element;
+    await page.get('.file-filter input').setValue('version-1');
+    await page.get('.files summary').trigger('click');
+    expect((page.get('.files details').element as HTMLDetailsElement).open).toBe(false);
+    await page.get('[aria-label="Hide file tree"]').trigger('click');
+    expect(page.get('.tree-toggle').attributes('aria-expanded')).toBe('false');
+    expect(page.get('#file-tree').attributes('style')).toContain('display: none');
+    expect(page.get('.file-content').element).toBe(code);
+    await page.get('[aria-label="Show file tree"]').trigger('click');
+    expect(page.get('#file-tree').isVisible()).toBe(true);
+    expect(page.get('#file-tree').element).toBe(tree);
+    expect((page.get('.file-filter input').element as HTMLInputElement).value).toBe('version-1');
+    expect((page.get('.files details').element as HTMLDetailsElement).open).toBe(false);
+    page.unmount();
+  });
+
   it('banners a newer Diff version and never redraws what it shows', async () => {
     const host = await openReviewPage();
 
