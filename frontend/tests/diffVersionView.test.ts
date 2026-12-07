@@ -5,6 +5,9 @@ import { DiffVersion, Side } from '../src/gen/review.v1';
 
 const workedExample = {
   number: 7,
+  base_ref: 'main',
+  head_ref: 'feature',
+  base_guess: undefined,
   base_oid: 'base-oid',
   head_oid: 'head-oid',
   merge_base_oid: 'merge-base-oid',

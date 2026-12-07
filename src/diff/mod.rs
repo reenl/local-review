@@ -12,6 +12,12 @@ const CONTEXT_LINES: u32 = 3;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DiffError {
+    #[error("review found no commits in this repository; create a commit before reviewing")]
+    NoCommits,
+    #[error("review could not resolve Base; name it with review HEAD BASE or --base BASE")]
+    NoBase,
+    #[error("review could not read repository configuration: {reason}")]
+    Configuration { reason: String },
     #[error("review found no git repository in {directory}")]
     NoRepository { directory: String },
     #[error("review found no {reference} in this repository")]
@@ -26,20 +32,36 @@ pub enum DiffError {
     UnreadableFile { reason: String },
 }
 
+pub struct ReviewPair {
+    pub base: String,
+    pub head: String,
+    pub base_oid: String,
+    pub head_oid: String,
+    pub base_guess: Option<String>,
+    pub detached: bool,
+}
+
+pub fn resolve_pair(
+    directory: &Path,
+    head: &str,
+    base: Option<&str>,
+) -> Result<ReviewPair, DiffError> {
+    git::resolve_pair(directory, head, base)
+}
+
 pub fn diff_version(
     directory: &Path,
-    base: &str,
-    head: &str,
+    pair: &ReviewPair,
     number: i32,
 ) -> Result<DiffVersion, DiffError> {
     let repository = git::open(directory)?;
-    let base_oid = git::commit_of(&repository, base)?;
-    let head_oid = git::commit_of(&repository, head)?;
+    let base_oid = git::commit_of(&repository, &pair.base_oid)?;
+    let head_oid = git::commit_of(&repository, &pair.head_oid)?;
     let merge_base = git::merge_base(&repository, base_oid, head_oid)?;
     let Some(merge_base_oid) = merge_base else {
         return Err(DiffError::NoMergeBase {
-            base: base.to_owned(),
-            head: head.to_owned(),
+            base: pair.base.clone(),
+            head: pair.head.clone(),
         });
     };
     let change = git::tree_diff(&repository, merge_base_oid, head_oid, CONTEXT_LINES)?;
@@ -50,6 +72,9 @@ pub fn diff_version(
         head_oid: head_oid.to_string(),
         merge_base_oid: merge_base_oid.to_string(),
         files: change.into_iter().map(diff_file).collect(),
+        base_ref: pair.base.clone(),
+        head_ref: pair.head.clone(),
+        base_guess: pair.base_guess.clone(),
     })
 }
 

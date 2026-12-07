@@ -3,7 +3,7 @@ use review::RecordingWriter;
 use review::run;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: review [HEAD [BASE]] [--no-open]";
+const USAGE: &str = "usage: review [HEAD [BASE]] [--head HEAD] [--base BASE] [--no-open]";
 
 #[test]
 fn review_writes_through_the_output_writers_it_is_given() {

@@ -11,16 +11,12 @@ use crate::protocol::{
 };
 
 use crate::diff::DiffError;
+use crate::diff::ReviewPair;
 use crate::diff::diff_version;
 use crate::protocol::DiffVersion;
 use crate::protocol::DiffVersionOffer;
 
 const FIRST_VERSION: i32 = 1;
-
-pub struct ReviewPair {
-    pub base: String,
-    pub head: String,
-}
 
 #[derive(Clone, Copy)]
 pub enum VersionSelector {
@@ -58,7 +54,7 @@ impl ReviewSession {
         pair: ReviewPair,
         address: SocketAddr,
     ) -> Result<Self, DiffError> {
-        let version = diff_version(directory, &pair.base, &pair.head, FIRST_VERSION)?;
+        let version = diff_version(directory, &pair, FIRST_VERSION)?;
         let mut versions = BTreeMap::new();
         versions.insert(FIRST_VERSION, version);
         Ok(Self {
@@ -76,6 +72,34 @@ impl ReviewSession {
 
     pub fn announcement(&self) -> String {
         format!("Reviewing {}...{}", self.pair.base, self.pair.head)
+    }
+
+    pub fn version_announcement(&self) -> String {
+        let merge_base = self
+            .versions
+            .get(&self.latest)
+            .map(|version| version.merge_base_oid.as_str())
+            .unwrap_or_default();
+        format!(
+            "Diff version {}: Base {} ({}); Head {} ({}); merge base {}",
+            self.latest,
+            self.pair.base,
+            self.pair.base_oid,
+            self.pair.head,
+            self.pair.head_oid,
+            merge_base
+        )
+    }
+
+    pub fn resolution_notice(&self) -> Option<String> {
+        self.pair
+            .base_guess
+            .as_ref()
+            .map(|source| format!("Base guessed from {source}: {}", self.pair.base))
+    }
+
+    pub fn detached_head(&self) -> bool {
+        self.pair.detached
     }
 
     pub fn address(&self) -> SocketAddr {
@@ -375,12 +399,13 @@ impl ReviewSession {
             );
         }
         let mut markdown = format!(
-            "# {name}\n\n{instruction}\n\nBase: {} ({})\nHead: {} ({})\nMerge base: {}\n\n{counts}\n",
+            "# {name}\n\n{instruction}\n\nBase: {} ({})\nHead: {} ({})\nMerge base: {}\nDiff version: {}\n\n{counts}\n",
             self.pair.base,
             version.base_oid,
             self.pair.head,
             version.head_oid,
-            version.merge_base_oid
+            version.merge_base_oid,
+            version.number
         );
         if generic_count > 0 {
             markdown.push_str("\n## Generic comments\n");

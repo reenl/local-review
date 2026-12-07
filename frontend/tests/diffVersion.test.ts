@@ -23,6 +23,9 @@ function answer(body: Uint8Array, contentType: string, status: number): void {
 function protobufVersion(number: number): Uint8Array {
   return DiffVersion.encode({
     number,
+    base_ref: 'main',
+    head_ref: 'feature',
+    base_guess: undefined,
     base_oid: 'test-base-oid',
     head_oid: 'test-head-oid',
     merge_base_oid: 'test-merge-base-oid',

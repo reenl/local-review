@@ -35,6 +35,9 @@ message DiffVersion {
   string head_oid = 3;
   string merge_base_oid = 4;
   repeated DiffFile files = 5;
+  string base_ref = 6;
+  string head_ref = 7;
+  optional string base_guess = 8;
 }
 
 message DiffVersionOffer {
