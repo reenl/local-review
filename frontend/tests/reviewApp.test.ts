@@ -87,6 +87,10 @@ describe('the page a Review session opens', () => {
     expect(page.get('.topbar .review-pair').text()).toContain('Base test-base-');
     expect(page.get('.topbar .review-pair').text()).toContain('Head test-head-');
     expect(page.find('.workspace .review-pair').exists()).toBe(false);
+    expect(page.find('.topbar .tree-toggle').exists()).toBe(false);
+    expect(page.get('.tree-toggle').element.nextElementSibling?.getAttribute('data-layout')).toBe(
+      'split',
+    );
     const code = page.get('.file-content').element;
     const tree = page.get('#file-tree').element;
     await page.get('.file-filter input').setValue('version-1');

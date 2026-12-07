@@ -12,12 +12,12 @@ const props = withDefaults(
     disabled?: boolean;
     lineComments?: LineComment[];
     selectedAnchor?: Anchor | null;
-    treeCollapsed?: boolean;
   }>(),
   { lineComments: () => [], selectedAnchor: null },
 );
 const emit = defineEmits<{ selectLine: [anchor: Anchor] }>();
 const selectedPath = ref<string | null>(null);
+const treeCollapsed = ref(false);
 
 const layout = ref<'split' | 'unified'>('split');
 const selectionSide = ref<'Base' | 'Head' | null>(null);
@@ -136,7 +136,22 @@ function shown(number: number | undefined): string {
       @select="navigateFile"
     />
     <div class="file-content">
-      <div class="diff-layout" role="group" aria-label="Diff layout">
+      <div class="diff-layout" role="group" aria-label="Diff controls">
+        <button
+          type="button"
+          class="tree-toggle secondary"
+          aria-controls="file-tree"
+          :aria-expanded="!treeCollapsed"
+          :aria-label="treeCollapsed ? 'Show file tree' : 'Hide file tree'"
+          :title="treeCollapsed ? 'Show file tree' : 'Hide file tree'"
+          @click="treeCollapsed = !treeCollapsed"
+        >
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
+            <rect x="2" y="3" width="16" height="14" rx="2" />
+            <path d="M7 3v14" />
+          </svg>
+        </button>
+
         <button
           type="button"
           class="secondary"
@@ -277,6 +292,16 @@ function shown(number: number | undefined): string {
 .diff-layout button {
   font: inherit;
   padding: 0.4rem 0.6rem;
+}
+.diff-layout .tree-toggle {
+  display: grid;
+  place-items: center;
+  padding: 0.4rem;
+}
+.tree-toggle svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  stroke-width: 1.5;
 }
 .diff-layout button[aria-pressed='true'] {
   background: var(--accent-soft);
