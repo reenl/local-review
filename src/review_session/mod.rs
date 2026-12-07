@@ -346,8 +346,7 @@ impl ReviewSession {
         };
         let approved = push
             .as_ref()
-            .map(|report| format!("Approve; {}", report.status))
-            .unwrap_or_default();
+            .map_or_else(String::new, |report| format!("Approve; {}", report.status));
         let (name, exit_code, instruction) = match feedback.outcome {
             Some(Outcome::Approve) => (
                 approved.as_str(),
