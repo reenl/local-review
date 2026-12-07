@@ -66,7 +66,8 @@ fn router(session: Arc<ReviewSession>) -> Router {
 async fn wait_for_ending(mut interrupt: tokio::signal::unix::Signal, session: Arc<ReviewSession>) {
     tokio::select! {
         _ = interrupt.recv() => session.interrupt(),
-        () = session.ended() => {}
+        () = session.ended() => {},
+        () = session.disconnected() => session.interrupt(),
     }
 }
 
@@ -98,6 +99,7 @@ async fn accept_websocket(
                 () = ws::carry(socket, session.offer_of_latest()) => {},
                 () = session.ended() => {},
             }
+            session.client_disconnected();
         })
 }
 

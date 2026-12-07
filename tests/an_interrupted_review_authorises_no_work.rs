@@ -12,7 +12,7 @@ use std::error::Error;
 use std::process::ExitCode;
 
 #[test]
-fn an_interrupted_review_preserves_feedback_without_asking_the_agent_to_act()
+fn a_disconnected_review_preserves_feedback_without_asking_the_agent_to_act()
 -> Result<(), Box<dyn Error>> {
     let temporary = tempfile::tempdir()?;
     repository::review_repository(temporary.path())?;
@@ -33,9 +33,15 @@ fn an_interrupted_review_preserves_feedback_without_asking_the_agent_to_act()
         .body(request.encode_to_vec())
         .send()?;
     assert_eq!(response.status().as_u16(), 200);
-    if unsafe { libc::kill(libc::getpid(), libc::SIGINT) } != 0 {
-        return Err("could not interrupt the Review session".into());
-    }
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(async {
+        let url = running.origin.replace("http://", "ws://") + "/api/ws";
+        let (mut socket, _) = tokio_tungstenite::connect_async(url).await?;
+        socket.close(None).await?;
+        Ok::<(), Box<dyn Error>>(())
+    })?;
     let completed = running.finish()?;
     assert_eq!(completed.exit, ExitCode::from(12));
     assert!(completed.errors.is_empty(), "{:?}", completed.errors);

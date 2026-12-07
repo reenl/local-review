@@ -36,7 +36,10 @@ const version = {
   ],
 };
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 it('captures a Line comment on the selected Side before asking the agent to fix it', async () => {
   const requests: WriteLineComment[] = [];
@@ -150,5 +153,38 @@ it('restores saved Review comments when the page is reopened', async () => {
   await flushPromises();
   expect(wrapper.text()).toContain('Saved before reopening.');
   expect(wrapper.get('[data-action="fix-review-comments"]').attributes('disabled')).toBeUndefined();
+  wrapper.unmount();
+});
+
+it('reconnects a dropped socket without discarding the draft', async () => {
+  vi.stubGlobal('WebSocket', FakeSocket);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      const body = url.startsWith('/api/diff-version')
+        ? DiffVersion.encode(version).finish()
+        : ReviewComments.encode({ line_comments: [] }).finish();
+      return {
+        ok: true,
+        headers: { get: () => 'application/x-protobuf' },
+        arrayBuffer: async () =>
+          body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength),
+      };
+    }),
+  );
+  const wrapper = mount(App);
+  await flushPromises();
+  await wrapper
+    .get('button[aria-label="Write Line comment on Head line 1 in src/plan.rs"]')
+    .trigger('click');
+  await wrapper.get('textarea').setValue('Still writing.');
+  const count = FakeSocket.opened.length;
+  const socket = FakeSocket.opened.at(-1);
+  if (!socket) throw new Error('Review socket never opened');
+  vi.useFakeTimers();
+  socket.disconnect();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(FakeSocket.opened.length).toBe(count + 1);
+  expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('Still writing.');
   wrapper.unmount();
 });

@@ -3,6 +3,7 @@ use std::fmt::Write;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Mutex;
+use std::time::Duration;
 use tokio::sync::watch;
 
 use crate::protocol::{
@@ -46,6 +47,7 @@ pub struct ReviewSession {
     versions: BTreeMap<i32, DiffVersion>,
     feedback: Mutex<Feedback>,
     shutdown: watch::Sender<bool>,
+    clients: watch::Sender<ClientPresence>,
 }
 
 impl ReviewSession {
@@ -64,6 +66,7 @@ impl ReviewSession {
             versions,
             feedback: Mutex::new(Feedback::default()),
             shutdown: watch::channel(false).0,
+            clients: watch::channel(ClientPresence::default()).0,
         })
     }
 
@@ -91,6 +94,12 @@ impl ReviewSession {
             VersionSelector::Number(number) => self.versions.get(&number),
         }
     }
+}
+
+#[derive(Default)]
+struct ClientPresence {
+    count: usize,
+    ever_connected: bool,
 }
 
 #[derive(Default)]
@@ -230,6 +239,32 @@ impl ReviewSession {
         if let Ok(mut feedback) = self.feedback.lock() {
             feedback.connected = true;
         }
+        self.clients.send_modify(|presence| {
+            presence.count += 1;
+            presence.ever_connected = true;
+        });
+    }
+
+    pub fn client_disconnected(&self) {
+        self.clients
+            .send_modify(|presence| presence.count = presence.count.saturating_sub(1));
+    }
+
+    pub async fn disconnected(&self) {
+        let mut clients = self.clients.subscribe();
+        let _ = clients.wait_for(|presence| presence.ever_connected).await;
+        loop {
+            let _ = clients.wait_for(|presence| presence.count == 0).await;
+            if tokio::time::timeout(
+                Duration::from_secs(30),
+                clients.wait_for(|presence| presence.count > 0),
+            )
+            .await
+            .is_err()
+            {
+                return;
+            }
+        }
     }
 
     pub fn interrupt(&self) {
@@ -266,13 +301,9 @@ impl ReviewSession {
             Some(Outcome::Interrupted) => (
                 "Interrupted",
                 12,
-                "No Judgment was taken. Run `review` again before acting on these Review comments.",
+                "Run `review` again before acting on these Review comments.",
             ),
-            Some(Outcome::Abandoned) | None => (
-                "Abandoned",
-                130,
-                "No Judgment was taken. No work is authorised.",
-            ),
+            Some(Outcome::Abandoned) | None => ("Abandoned", 130, "No work is authorised."),
         };
         let version = self
             .versions

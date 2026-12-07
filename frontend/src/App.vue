@@ -16,6 +16,20 @@ const draft = ref('');
 const busy = ref(false);
 const finished = ref(false);
 const editor = ref<HTMLTextAreaElement | null>(null);
+let socket: WebSocket | null = null;
+let reconnect: ReturnType<typeof setTimeout> | null = null;
+let unmounted = false;
+
+function connect(): void {
+  if (finished.value || unmounted) return;
+  socket = openReviewSocket((incoming: DiffVersionOffer) => {
+    const shown = version.value;
+    if (shown !== null && incoming.number > shown.number) offer.value = incoming;
+  });
+  socket.addEventListener('close', () => {
+    if (!finished.value && !unmounted) reconnect = setTimeout(connect, 500);
+  });
+}
 
 function selectLine(selected: Anchor): void {
   if (busy.value || (anchor.value !== null && draft.value.trim() !== '')) return;
@@ -68,15 +82,17 @@ onMounted(async () => {
   try {
     version.value = await fetchDiffVersion('latest');
     captured.value = await fetchReviewComments();
-    openReviewSocket((incoming: DiffVersionOffer) => {
-      const shown = version.value;
-      if (shown !== null && incoming.number > shown.number) offer.value = incoming;
-    });
+    connect();
   } catch (error) {
     failure.value = error instanceof Error ? error.message : String(error);
   }
 });
-onBeforeUnmount(() => window.removeEventListener('beforeunload', protectDraft));
+onBeforeUnmount(() => {
+  unmounted = true;
+  if (reconnect !== null) clearTimeout(reconnect);
+  socket?.close(1000);
+  window.removeEventListener('beforeunload', protectDraft);
+});
 </script>
 
 <template>

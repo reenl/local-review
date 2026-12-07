@@ -17,6 +17,10 @@ export class FakeSocket {
     this.closed.push(code);
   }
 
+  disconnect(): void {
+    this.handlers.get('close')?.({ data: '' });
+  }
+
   push(data: ArrayBuffer | string) {
     this.handlers.get('message')?.({ data });
   }
