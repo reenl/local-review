@@ -32,28 +32,14 @@ const busy = ref(false);
 const judgment = ref<JudgmentKind | null>(null);
 const finished = computed(() => judgment.value !== null);
 const editor = ref<HTMLTextAreaElement | null>(null);
-const reviewDialog = ref<HTMLDialogElement | null>(null);
+const reviewPopover = ref<HTMLElement | null>(null);
 const reviewOpen = ref(false);
 let socket: WebSocket | null = null;
 let reconnect: ReturnType<typeof setTimeout> | null = null;
 let unmounted = false;
 
-function openReview(): void {
-  reviewDialog.value?.showModal();
-  reviewOpen.value = true;
-}
-
-function closeOnBackdrop(event: MouseEvent): void {
-  const dialog = reviewDialog.value;
-  if (dialog === null || event.target !== dialog) return;
-  const bounds = dialog.getBoundingClientRect();
-  if (
-    event.clientX < bounds.left ||
-    event.clientX > bounds.right ||
-    event.clientY < bounds.top ||
-    event.clientY > bounds.bottom
-  )
-    dialog.close();
+function updateReviewOpen(event: Event): void {
+  reviewOpen.value = (event as ToggleEvent).newState === 'open';
 }
 
 function connect(): void {
@@ -177,10 +163,10 @@ onBeforeUnmount(() => {
       type="button"
       class="review-toggle"
       aria-haspopup="dialog"
-      aria-controls="review-dialog"
+      aria-controls="review-panel"
+      popovertarget="review-panel"
       :aria-expanded="reviewOpen"
       :disabled="version === null"
-      @click="openReview"
     >
       Review <span v-if="reviewCommentCount > 0" class="count">{{ reviewCommentCount }}</span>
       <span aria-hidden="true">▾</span>
@@ -248,13 +234,14 @@ onBeforeUnmount(() => {
     </div>
   </div>
   <p v-else-if="failure === null" class="loading">Opening your diff…</p>
-  <dialog
-    id="review-dialog"
-    ref="reviewDialog"
+  <section
+    id="review-panel"
+    ref="reviewPopover"
     class="feedback-panel"
+    popover="auto"
+    role="dialog"
     aria-labelledby="review-title"
-    @close="reviewOpen = false"
-    @click="closeOnBackdrop"
+    @beforetoggle="updateReviewOpen"
   >
     <div class="feedback-heading">
       <h2 id="review-title">
@@ -264,7 +251,8 @@ onBeforeUnmount(() => {
         type="button"
         class="close-review secondary"
         aria-label="Close review"
-        @click="reviewDialog?.close()"
+        autofocus
+        @click="reviewPopover?.hidePopover()"
       >
         ✕
       </button>
@@ -328,7 +316,7 @@ onBeforeUnmount(() => {
       <p v-if="hasDraft">Written drafts will be saved when you finish.</p>
       <p v-else>Finish this Review session and ask your agent to revise Head.</p>
     </div>
-  </dialog>
+  </section>
 </template>
 
 <style scoped>

@@ -350,7 +350,6 @@ it('sends a Generic comment draft with Fix review comments without selecting a l
   await wrapper.get('.review-toggle').trigger('click');
   await wrapper.get('#generic-comment').setValue('Explain the overall approach.');
   expect(wrapper.get('[data-action="fix-review-comments"]').attributes('disabled')).toBeUndefined();
-  await wrapper.get('.review-toggle').trigger('click');
   await wrapper.get('[data-action="fix-review-comments"]').trigger('click');
   await flushPromises();
   expect(actions).toEqual(['Explain the overall approach.', 'Fix review comments']);

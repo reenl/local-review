@@ -132,18 +132,20 @@ h1 {
   margin: 0.8rem 0 1.5rem;
 }
 .feedback-panel {
-  width: min(460px, calc(100vw - 2rem));
-  max-height: calc(100dvh - 2rem);
+  position: fixed;
+  inset: auto;
+  top: calc(var(--header-height) + 0.5rem);
+  right: 1.5rem;
+  margin: 0;
+  width: min(420px, calc(100vw - 2rem));
+  max-height: calc(100dvh - var(--header-height) - 1.5rem);
   overflow-y: auto;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 9px;
   padding: 1.25rem;
   color: var(--text);
-  box-shadow: 0 1.5rem 5rem #0005;
-}
-.feedback-panel::backdrop {
-  background: #0007;
+  box-shadow: 0 0.75rem 2rem #0003;
 }
 .feedback-panel .failure {
   margin: 0 0 1rem;
@@ -249,5 +251,8 @@ textarea:focus {
   }
   .topbar {
     padding: 0 1rem;
+  }
+  .feedback-panel {
+    right: 1rem;
   }
 }

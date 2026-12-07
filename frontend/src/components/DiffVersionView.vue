@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import FileTree from './FileTree.vue';
+import DiffLine from './DiffLine.vue';
 import { Side } from '../gen/review.v1';
 import type { Anchor, DiffRow, DiffVersion, LineComment } from '../gen/review.v1';
 
@@ -16,24 +17,30 @@ const props = withDefaults(
 const emit = defineEmits<{ selectLine: [anchor: Anchor] }>();
 const selectedPath = ref<string | null>(null);
 
-function sideName(row: DiffRow): string {
-  if (row.side === Side.BASE) {
-    return 'Base';
+const layout = ref<'split' | 'unified'>('split');
+
+type SplitRow = { base: DiffRow | undefined; head: DiffRow | undefined };
+
+function splitRows(rows: DiffRow[]): SplitRow[] {
+  const pairs: SplitRow[] = [];
+  let removed: DiffRow[] = [];
+  let added: DiffRow[] = [];
+  function flush(): void {
+    for (let index = 0; index < Math.max(removed.length, added.length); index++) {
+      pairs.push({ base: removed[index], head: added[index] });
+    }
+    removed = [];
+    added = [];
   }
-  return row.side === Side.HEAD ? 'Head' : 'Unspecified';
-}
-
-function anchoredHere(anchor: Anchor | undefined | null, path: string, row: DiffRow): boolean {
-  if (anchor?.path !== path) return false;
-  return anchor.side === Side.BASE
-    ? anchor.end_line === row.old_line
-    : anchor.end_line === row.new_line;
-}
-
-function lineCommentsHere(path: string, row: DiffRow): LineComment[] {
-  return props.lineComments.filter(
-    (item) => item.diff_version === props.version.number && anchoredHere(item.anchor, path, row),
-  );
+  for (const row of rows) {
+    if (row.old_line !== undefined && row.new_line !== undefined) {
+      flush();
+      pairs.push({ base: row, head: row });
+    } else if (row.old_line !== undefined) removed.push(row);
+    else added.push(row);
+  }
+  flush();
+  return pairs;
 }
 
 function navigateFile(index: number): void {
@@ -50,6 +57,26 @@ function shown(number: number | undefined): string {
   <section class="diff-version" :data-version="version.number">
     <FileTree :files="version.files" :selected-path="selectedPath" @select="navigateFile" />
     <div class="file-content">
+      <div class="diff-layout" role="group" aria-label="Diff layout">
+        <button
+          type="button"
+          class="secondary"
+          data-layout="split"
+          :aria-pressed="layout === 'split'"
+          @click="layout = 'split'"
+        >
+          Side by side
+        </button>
+        <button
+          type="button"
+          class="secondary"
+          data-layout="unified"
+          :aria-pressed="layout === 'unified'"
+          @click="layout = 'unified'"
+        >
+          Unified
+        </button>
+      </div>
       <section
         v-for="(file, index) in version.files"
         :id="`file-${index}`"
@@ -60,6 +87,9 @@ function shown(number: number | undefined): string {
         <h2>
           <span v-if="file.old_path">{{ file.old_path }} → </span>{{ file.path }}
         </h2>
+        <div v-if="layout === 'split' && file.hunks.length > 0" class="split-heading">
+          <span>Base</span><span>Head</span>
+        </div>
         <p v-if="file.hunks.length === 0" class="no-hunks">No text hunks in this file.</p>
         <div
           v-for="(hunk, hunkIndex) in file.hunks"
@@ -69,73 +99,45 @@ function shown(number: number | undefined): string {
           :data-old-start="shown(hunk.old_start)"
           :data-new-start="shown(hunk.new_start)"
         >
-          <template v-for="(row, rowIndex) in hunk.rows" :key="rowIndex">
+          <template v-if="layout === 'split'">
             <div
-              class="row"
-              :data-file="file.path"
-              :data-side="sideName(row)"
-              :class="{
-                addition: row.old_line === undefined,
-                deletion: row.new_line === undefined,
-              }"
-              :data-old-line="shown(row.old_line)"
-              :data-new-line="shown(row.new_line)"
+              v-for="(pair, pairIndex) in splitRows(hunk.rows)"
+              :key="pairIndex"
+              class="split-pair"
             >
-              <span class="old-line"
-                ><button
-                  v-if="row.old_line !== undefined"
-                  class="line-number"
-                  :disabled="disabled"
-                  :aria-label="`Write Line comment on Base line ${row.old_line} in ${file.path}`"
-                  @click="
-                    emit('selectLine', {
-                      path: file.path,
-                      side: Side.BASE,
-                      start_line: row.old_line,
-                      end_line: row.old_line,
-                    })
-                  "
-                >
-                  {{ row.old_line }}
-                </button></span
+              <div
+                v-for="(row, sideIndex) in [pair.base, pair.head]"
+                :key="sideIndex"
+                class="split-cell"
               >
-              <span class="new-line"
-                ><button
-                  v-if="row.new_line !== undefined"
-                  class="line-number"
+                <DiffLine
+                  v-if="row !== undefined"
+                  :row="row"
+                  :path="file.path"
+                  :version="version.number"
+                  :side="sideIndex === 0 ? Side.BASE : Side.HEAD"
                   :disabled="disabled"
-                  :aria-label="`Write Line comment on Head line ${row.new_line} in ${file.path}`"
-                  @click="
-                    emit('selectLine', {
-                      path: file.path,
-                      side: Side.HEAD,
-                      start_line: row.new_line,
-                      end_line: row.new_line,
-                    })
-                  "
-                >
-                  {{ row.new_line }}
-                </button></span
-              >
-              <span class="change-marker" aria-hidden="true">{{
-                row.old_line === undefined ? '+' : row.new_line === undefined ? '−' : ''
-              }}</span>
-              <span class="text">{{ row.text }}</span>
+                  :line-comments="lineComments"
+                  :selected-anchor="selectedAnchor"
+                  @select-line="emit('selectLine', $event)"
+                  ><template #editor><slot name="editor" /></template
+                ></DiffLine>
+              </div>
             </div>
-            <article
-              v-for="(item, lineCommentIndex) in lineCommentsHere(file.path, row)"
-              :key="lineCommentIndex"
-              class="line-comment"
-            >
-              <p class="anchor-position">
-                {{ item.anchor?.side === Side.BASE ? 'Base' : 'Head' }} line
-                {{ item.anchor?.start_line }} · Saved
-              </p>
-              <p class="line-comment-body">{{ item.body }}</p>
-            </article>
-            <div v-if="anchoredHere(selectedAnchor, file.path, row)" class="inline-editor">
-              <slot name="editor" />
-            </div>
+          </template>
+          <template v-else>
+            <DiffLine
+              v-for="(row, rowIndex) in hunk.rows"
+              :key="rowIndex"
+              :row="row"
+              :path="file.path"
+              :version="version.number"
+              :disabled="disabled"
+              :line-comments="lineComments"
+              :selected-anchor="selectedAnchor"
+              @select-line="emit('selectLine', $event)"
+              ><template #editor><slot name="editor" /></template
+            ></DiffLine>
           </template>
         </div>
       </section>
@@ -154,6 +156,53 @@ function shown(number: number | undefined): string {
 }
 .file-content {
   min-width: 0;
+}
+.diff-layout {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  margin-bottom: 0.75rem;
+}
+.diff-layout button {
+  font: inherit;
+  padding: 0.4rem 0.6rem;
+}
+.diff-layout button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.split-heading,
+.split-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.split-heading {
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.7rem;
+}
+.split-heading span {
+  padding: 0.5rem 1rem;
+}
+.split-heading span + span,
+.split-cell + .split-cell {
+  border-left: 1px solid var(--border);
+}
+.split-cell {
+  min-width: 0;
+}
+.row.split-row {
+  grid-template-columns: 3rem 1.25rem minmax(0, 1fr);
+  min-width: 0;
+}
+.split-row .text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.split-cell .line-comment,
+.split-cell .inline-editor {
+  margin: 0.6rem;
+  padding: 0.75rem;
 }
 @media (max-width: 700px) {
   .diff-version {

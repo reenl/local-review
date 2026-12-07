@@ -4,18 +4,25 @@ import App from '../src/App.vue';
 import { createReviewRouter } from '../src/router';
 
 export async function mountReviewPage() {
-  Object.defineProperties(HTMLDialogElement.prototype, {
-    showModal: {
+  const open = new WeakSet<HTMLElement>();
+  function toggle(element: HTMLElement, shown: boolean): void {
+    if (shown) open.add(element);
+    else open.delete(element);
+    const event = new Event('beforetoggle');
+    Object.defineProperty(event, 'newState', { value: shown ? 'open' : 'closed' });
+    element.dispatchEvent(event);
+  }
+  Object.defineProperties(HTMLElement.prototype, {
+    togglePopover: {
       configurable: true,
-      value(this: HTMLDialogElement) {
-        this.open = true;
+      value(this: HTMLElement) {
+        toggle(this, !open.has(this));
       },
     },
-    close: {
+    hidePopover: {
       configurable: true,
-      value(this: HTMLDialogElement) {
-        this.open = false;
-        this.dispatchEvent(new Event('close'));
+      value(this: HTMLElement) {
+        toggle(this, false);
       },
     },
   });
@@ -23,6 +30,12 @@ export async function mountReviewPage() {
   await router.push('/');
   await router.isReady();
   const wrapper = mount(App, { global: { plugins: [router] } });
+  for (const button of wrapper.findAll('[popovertarget]')) {
+    button.element.addEventListener('click', () => {
+      const target = button.attributes('popovertarget');
+      (wrapper.get(`#${target}`).element as HTMLElement).togglePopover();
+    });
+  }
   await flushPromises();
   return wrapper;
 }

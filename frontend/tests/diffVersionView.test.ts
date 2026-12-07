@@ -52,6 +52,107 @@ function acrossTheWire(version: typeof workedExample) {
 describe('the diff view', () => {
   const wrapper = mount(DiffVersionView, { props: { version: acrossTheWire(workedExample) } });
 
+  it('starts with Base and Head side by side, aligning changes between context lines', () => {
+    expect(wrapper.get('[data-layout="split"]').attributes('aria-pressed')).toBe('true');
+    const pairs = wrapper.get('.file').findAll('.split-pair');
+    expect(pairs).toHaveLength(3);
+    expect(pairs[0]?.findAll('.text').map((item) => item.text())).toEqual([
+      '# Planning',
+      '# Planning',
+    ]);
+    expect(pairs[1]?.get('[data-side="Base"] .text').text()).toBe('- write the diff slice');
+    expect(pairs[1]?.get('[data-side="Head"] .text').text()).toBe(
+      '- write the diff slice and the fixture',
+    );
+    expect(wrapper.findAll('.file')[1]?.findAll('.split-pair')).toHaveLength(3);
+    expect(wrapper.findAll('.file')[1]?.findAll('[data-side="Base"]')).toHaveLength(0);
+  });
+
+  it('pads unequal changes without shifting the next context row', () => {
+    const version = {
+      ...workedExample,
+      files: [
+        {
+          path: 'changed.rs',
+          base_text: '',
+          head_text: '',
+          hunks: [
+            {
+              old_start: 9,
+              new_start: 19,
+              rows: [
+                { old_line: 9, new_line: 19, side: Side.HEAD, text: 'before' },
+                { old_line: 10, side: Side.BASE, text: 'removed' },
+                { new_line: 20, side: Side.HEAD, text: 'added one' },
+                { new_line: 21, side: Side.HEAD, text: 'added two' },
+                { new_line: 22, side: Side.HEAD, text: 'added three' },
+                { old_line: 11, new_line: 23, side: Side.HEAD, text: 'after' },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const page = mount(DiffVersionView, { props: { version: acrossTheWire(version) } });
+    expect(
+      page.findAll('.split-pair').map((pair) => pair.findAll('.text').map((text) => text.text())),
+    ).toEqual([
+      ['before', 'before'],
+      ['removed', 'added one'],
+      ['added two'],
+      ['added three'],
+      ['after', 'after'],
+    ]);
+    page.unmount();
+  });
+
+  it('keeps context Line comments and selection on their own Side in both layouts', async () => {
+    const baseAnchor = { path: 'changed.rs', side: Side.BASE, start_line: 4, end_line: 4 };
+    const headAnchor = { path: 'changed.rs', side: Side.HEAD, start_line: 9, end_line: 9 };
+    const version = {
+      ...workedExample,
+      files: [
+        {
+          path: 'changed.rs',
+          base_text: '',
+          head_text: '',
+          hunks: [
+            {
+              old_start: 4,
+              new_start: 9,
+              rows: [{ old_line: 4, new_line: 9, side: Side.HEAD, text: 'context' }],
+            },
+          ],
+        },
+      ],
+    };
+    const page = mount(DiffVersionView, {
+      props: {
+        version: acrossTheWire(version),
+        selectedAnchor: baseAnchor,
+        lineComments: [
+          { diff_version: 7, anchor: baseAnchor, body: 'On Base.', quoted_text: 'context' },
+          { diff_version: 7, anchor: headAnchor, body: 'On Head.', quoted_text: 'context' },
+        ],
+      },
+      slots: { editor: '<textarea aria-label="Line comment draft">Draft</textarea>' },
+    });
+    const cells = page.findAll('.split-cell');
+    expect(cells[0]?.get('.line-comment').text()).toContain('On Base.');
+    expect(cells[1]?.get('.line-comment').text()).toContain('On Head.');
+    expect(page.findAll('.line-comment')).toHaveLength(2);
+    expect(cells[0]?.find('.inline-editor').exists()).toBe(true);
+    expect(cells[1]?.find('.inline-editor').exists()).toBe(false);
+    await page
+      .get('[aria-label="Write Line comment on Head line 9 in changed.rs"]')
+      .trigger('click');
+    expect(page.emitted('selectLine')).toEqual([[headAnchor]]);
+    await page.get('[data-layout="unified"]').trigger('click');
+    expect(page.findAll('.line-comment')).toHaveLength(2);
+    expect(page.findAll('.inline-editor')).toHaveLength(1);
+    page.unmount();
+  });
+
   it('groups the changed files into folders beside their contents', () => {
     const listed = wrapper.findAll('.files button');
     expect(listed.map((item) => item.attributes('title'))).toEqual([
@@ -115,8 +216,11 @@ describe('the diff view', () => {
     ]);
   });
 
-  it('shows old_line, new_line and Side on every row', () => {
-    const rows = wrapper.findAll('.row').map((row) => ({
+  it('can switch to Unified with old_line, new_line and Side on every row', async () => {
+    const page = mount(DiffVersionView, { props: { version: acrossTheWire(workedExample) } });
+    await page.get('[data-layout="unified"]').trigger('click');
+    expect(page.find('.split-pair').exists()).toBe(false);
+    const rows = page.findAll('.row').map((row) => ({
       oldLine: row.attributes('data-old-line'),
       newLine: row.attributes('data-new-line'),
       side: row.attributes('data-side'),
@@ -141,6 +245,7 @@ describe('the diff view', () => {
       { oldLine: '', newLine: '2', side: 'Head', text: '    String::new()' },
       { oldLine: '', newLine: '3', side: 'Head', text: '}' },
     ]);
+    page.unmount();
   });
 
   it('leaves the anchor coordinates reachable in the DOM', () => {
