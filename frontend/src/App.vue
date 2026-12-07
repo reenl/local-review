@@ -1,42 +1,32 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
-import { fetchDiffVersion } from './api/diffVersion';
-import DiffVersionView from './components/DiffVersionView.vue';
-import type { DiffVersion, DiffVersionOffer } from './gen/review.v1';
-import { openReviewSocket } from './reviewSocket';
+import { ref } from 'vue';
+import { RouterView, useRouter } from 'vue-router';
+import type { JudgmentKind } from './gen/review.v1';
 
-const failure = ref<string | null>(null);
-const offer = ref<DiffVersionOffer | null>(null);
-const version = ref<DiffVersion | null>(null);
+const router = useRouter();
+const judgment = ref<JudgmentKind | null>(null);
 
-onMounted(async () => {
-  try {
-    version.value = await fetchDiffVersion('latest');
-    openReviewSocket((incoming: DiffVersionOffer) => {
-      const shown = version.value;
-      if (shown !== null && incoming.number > shown.number) {
-        offer.value = incoming;
-      }
-    });
-  } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
-  }
-});
+function complete(kind: JudgmentKind): void {
+  judgment.value = kind;
+  void router.push({ name: 'review-complete' });
+}
 </script>
 
 <template>
   <main class="review">
-    <p v-if="failure !== null" class="failure">{{ failure }}</p>
-    <p v-if="offer !== null" class="offer">
-      A newer Diff version is available: {{ offer.number }}.
-    </p>
-    <DiffVersionView v-if="version !== null" :version="version" />
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">LOCAL REVIEW</p>
+        <h1>Review the change.</h1>
+      </div>
+      <span class="local-badge">Local · Offline</span>
+    </header>
+    <RouterView v-slot="{ Component, route }">
+      <component
+        :is="Component"
+        v-bind="route.name === 'review-complete' ? { judgment } : {}"
+        @complete="complete"
+      />
+    </RouterView>
   </main>
 </template>
-
-<style>
-.offer {
-  border: 1px solid currentColor;
-  padding: 0.5rem 0.75rem;
-}
-</style>

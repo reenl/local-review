@@ -1,5 +1,7 @@
+use crate::protocol::{GenericComment, Judgment, WriteLineComment};
+use crate::review_session::FeedbackError;
 use axum::Router;
-use axum::body::Body;
+use axum::body::{Body, Bytes};
 use axum::extract::Path;
 use axum::extract::State;
 use axum::extract::ws::WebSocketUpgrade;
@@ -9,7 +11,7 @@ use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::get;
+use axum::routing::{get, post};
 use prost::Message;
 use std::net::SocketAddr;
 use std::net::TcpListener;
@@ -42,8 +44,8 @@ pub fn serve(
         let interrupt = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())?;
         announce(&session);
         let listener = tokio::net::TcpListener::from_std(listener)?;
-        axum::serve(listener, router(session))
-            .with_graceful_shutdown(wait_for_interrupt(interrupt))
+        axum::serve(listener, router(Arc::clone(&session)))
+            .with_graceful_shutdown(wait_for_ending(interrupt, session))
             .await
     })
 }
@@ -52,12 +54,22 @@ fn router(session: Arc<ReviewSession>) -> Router {
     Router::new()
         .route("/api/diff-version/{selector}", get(fetch_diff_version))
         .route("/api/ws", get(accept_websocket))
+        .route(
+            "/api/review-comment",
+            get(fetch_review_comments).post(write_line_comment),
+        )
+        .route("/api/generic-comment", post(write_generic_comment))
+        .route("/api/judgment", post(take_judgment))
         .fallback(assets::respond)
         .with_state(session)
 }
 
-async fn wait_for_interrupt(mut interrupt: tokio::signal::unix::Signal) {
-    let _ = interrupt.recv().await;
+async fn wait_for_ending(mut interrupt: tokio::signal::unix::Signal, session: Arc<ReviewSession>) {
+    tokio::select! {
+        _ = interrupt.recv() => session.interrupt(),
+        () = session.ended() => {},
+        () = session.disconnected() => session.interrupt(),
+    }
 }
 
 async fn fetch_diff_version(
@@ -82,7 +94,14 @@ async fn accept_websocket(
     upgrade
         .max_message_size(ws::MAX_PUSHED_MESSAGE_BYTES)
         .max_frame_size(ws::MAX_PUSHED_MESSAGE_BYTES)
-        .on_upgrade(move |socket| ws::carry(socket, session.offer_of_latest()))
+        .on_upgrade(move |socket| async move {
+            session.client_connected();
+            tokio::select! {
+                () = ws::carry(socket, session.offer_of_latest()) => {},
+                () = session.ended() => {},
+            }
+            session.client_disconnected();
+        })
 }
 
 fn protobuf_body(bytes: &[u8]) -> Response {
@@ -92,4 +111,79 @@ fn protobuf_body(bytes: &[u8]) -> Response {
         HeaderValue::from_static(PROTOBUF_CONTENT_TYPE),
     );
     response
+}
+
+fn action_is_ours(headers: &HeaderMap, session: &ReviewSession) -> bool {
+    headers
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        == Some(PROTOBUF_CONTENT_TYPE)
+        && ws::handshake_is_ours(headers.get("origin"), session.address())
+}
+
+fn feedback_error(error: &FeedbackError) -> Response {
+    let status = match error {
+        FeedbackError::Ended => StatusCode::CONFLICT,
+        FeedbackError::Unavailable => StatusCode::INTERNAL_SERVER_ERROR,
+        _ => StatusCode::BAD_REQUEST,
+    };
+    (status, error.to_string()).into_response()
+}
+
+async fn fetch_review_comments(State(session): State<Arc<ReviewSession>>) -> Response {
+    match session.review_comments() {
+        Ok(captured) => protobuf_body(&captured.encode_to_vec()),
+        Err(error) => feedback_error(&error),
+    }
+}
+
+async fn write_line_comment(
+    State(session): State<Arc<ReviewSession>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if !action_is_ours(&headers, &session) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Ok(request) = WriteLineComment::decode(body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    match session.write_line_comment(request) {
+        Ok(captured) => protobuf_body(&captured.encode_to_vec()),
+        Err(error) => feedback_error(&error),
+    }
+}
+
+async fn take_judgment(
+    State(session): State<Arc<ReviewSession>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if !action_is_ours(&headers, &session) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Ok(judgment) = Judgment::decode(body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    match session.judge(judgment) {
+        Ok(()) => protobuf_body(&[]),
+        Err(error) => feedback_error(&error),
+    }
+}
+
+async fn write_generic_comment(
+    State(session): State<Arc<ReviewSession>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if !action_is_ours(&headers, &session) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Ok(request) = GenericComment::decode(body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    match session.write_generic_comment(&request) {
+        Ok(captured) => protobuf_body(&captured.encode_to_vec()),
+        Err(error) => feedback_error(&error),
+    }
 }

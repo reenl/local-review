@@ -64,6 +64,6 @@ fn a_modified_file_reviews_with_coordinates_on_both_sides() -> TestResult {
     );
 
     review.interrupt()?;
-    assert!(review.wait()?.success());
+    assert_eq!(review.wait()?.code(), Some(130));
     Ok(())
 }

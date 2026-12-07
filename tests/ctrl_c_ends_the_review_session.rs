@@ -17,7 +17,7 @@ fn entries(dir: &std::path::Path) -> Result<Vec<String>, Box<dyn Error>> {
 }
 
 #[test]
-fn ctrl_c_ends_the_review_session_and_writes_nothing() -> TestResult {
+fn ctrl_c_abandons_an_unopened_review_session_and_leaves_no_files() -> TestResult {
     let temporary = tempfile::tempdir()?;
     repository::review_repository(temporary.path())?;
     let (mut review, _startup) = harness::start(&["--no-open"], temporary.path(), None)?;
@@ -31,7 +31,7 @@ fn ctrl_c_ends_the_review_session_and_writes_nothing() -> TestResult {
 
     review.interrupt()?;
     let status = review.wait()?;
-    assert!(status.success(), "exit {:?}", status.code());
+    assert_eq!(status.code(), Some(130));
 
     std::thread::sleep(SETTLE);
     let after = entries(temporary.path())?;

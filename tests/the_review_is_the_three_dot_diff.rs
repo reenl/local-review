@@ -43,7 +43,7 @@ fn what_was_merged_into_base_is_not_the_reviewers_change() -> TestResult {
     );
 
     review.interrupt()?;
-    assert!(review.wait()?.success());
+    assert_eq!(review.wait()?.code(), Some(130));
     Ok(())
 }
 
@@ -72,6 +72,6 @@ fn a_head_behind_base_still_reviews() -> TestResult {
     );
 
     review.interrupt()?;
-    assert!(review.wait()?.success());
+    assert_eq!(review.wait()?.code(), Some(130));
     Ok(())
 }

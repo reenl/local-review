@@ -56,7 +56,7 @@ fn review_asks_the_desktop_to_open_its_own_url() -> TestResult {
     assert_eq!(opened, review.origin);
 
     review.interrupt()?;
-    assert!(review.wait()?.success());
+    assert_eq!(review.wait()?.code(), Some(130));
     Ok(())
 }
 
@@ -74,7 +74,7 @@ fn no_open_does_not_ask_the_desktop() -> TestResult {
     assert!(!marker.exists(), "review opened a browser anyway");
 
     review.interrupt()?;
-    assert!(review.wait()?.success());
+    assert_eq!(review.wait()?.code(), Some(130));
     Ok(())
 }
 
@@ -89,6 +89,6 @@ fn a_launcher_that_refuses_to_run_does_not_fail_the_review() -> TestResult {
     let (mut review, _) = harness::start(&[], temporary.path(), Some(&path))?;
     assert!(review.origin.starts_with(LOCALHOST_PREFIX));
     review.interrupt()?;
-    assert!(review.wait()?.success());
+    assert_eq!(review.wait()?.code(), Some(130));
     Ok(())
 }

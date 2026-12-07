@@ -86,3 +86,49 @@ fn side_of(kind: git::RowKind) -> Side {
         git::RowKind::Context | git::RowKind::Added => Side::Head,
     }
 }
+
+#[derive(Debug, thiserror::Error)]
+pub enum PushError {
+    #[error("push refused (repository is unavailable)")]
+    RepositoryUnavailable,
+    #[error("no remote configured")]
+    NoRemote,
+    #[error("push refused (origin is unreadable)")]
+    UnreadableOrigin,
+    #[error("push skipped (Head is not a local branch)")]
+    HeadNotLocal,
+    #[error("push refused (Head is unreadable)")]
+    UnreadableHead,
+    #[error("push skipped (Head changed since review)")]
+    HeadChanged,
+    #[error("push refused (origin URL is unreadable)")]
+    UnreadableOriginUrl,
+    #[error("push refused (origin push URL is unreadable)")]
+    UnreadablePushUrl,
+    #[error("push refused (origin push URL is invalid)")]
+    InvalidPushUrl,
+    #[error("push refused (non-fast-forward)")]
+    NonFastForward,
+    #[error("push refused ({reason})")]
+    Refused { reason: String },
+}
+
+pub struct PushReport {
+    pub status: String,
+    pub compare_url: Option<String>,
+}
+
+pub fn head_branch(directory: &Path, reference: &str) -> Option<String> {
+    let repository = git::open(directory).ok()?;
+    git::branch_of(&repository, reference)
+}
+
+pub fn push_reviewed_head(directory: &Path, branch: Option<&str>, reviewed: &str) -> PushReport {
+    match git::push_reviewed_head(directory, branch, reviewed) {
+        Ok(report) => report,
+        Err(error) => PushReport {
+            status: error.to_string(),
+            compare_url: None,
+        },
+    }
+}

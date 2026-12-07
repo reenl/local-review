@@ -86,6 +86,6 @@ fn the_websocket_carries_the_offered_version_and_liveness_pings_and_nothing_else
     assert!(other.is_empty(), "the WebSocket carried {other:?}");
 
     review.interrupt()?;
-    assert!(review.wait()?.success());
+    assert_eq!(review.wait()?.code(), Some(12));
     Ok(())
 }

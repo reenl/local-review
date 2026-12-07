@@ -11,7 +11,7 @@ use git2::ObjectType;
 use git2::Oid;
 use git2::Repository;
 
-use crate::diff::DiffError;
+use crate::diff::{DiffError, PushError, PushReport};
 
 #[derive(Clone, Copy)]
 pub enum RowKind {
@@ -244,4 +244,133 @@ fn diff_failed(error: &git2::Error) -> DiffError {
     DiffError::DiffFailed {
         reason: error.message().to_owned(),
     }
+}
+
+pub fn branch_of(repository: &Repository, reference: &str) -> Option<String> {
+    let (_, reference) = repository.revparse_ext(reference).ok()?;
+    let reference = reference?.resolve().ok()?;
+    if !reference.is_branch() {
+        return None;
+    }
+    Some(reference.name().ok()?.to_owned())
+}
+
+pub fn push_reviewed_head(
+    directory: &Path,
+    branch: Option<&str>,
+    reviewed: &str,
+) -> Result<PushReport, PushError> {
+    let repository =
+        Repository::discover(directory).map_err(|_| PushError::RepositoryUnavailable)?;
+    let origin = repository.find_remote("origin").map_err(|error| {
+        if error.code() == ErrorCode::NotFound {
+            PushError::NoRemote
+        } else {
+            PushError::UnreadableOrigin
+        }
+    })?;
+    let branch = branch.ok_or(PushError::HeadNotLocal)?;
+    let reviewed = Oid::from_str(reviewed).map_err(|_| PushError::UnreadableHead)?;
+    if repository
+        .find_reference(branch)
+        .ok()
+        .and_then(|reference| reference.target())
+        != Some(reviewed)
+    {
+        return Err(PushError::HeadChanged);
+    }
+    let primary_url = origin.url().map_err(|_| PushError::UnreadableOriginUrl)?;
+    let push_url = origin
+        .pushurl()
+        .map_err(|_| PushError::UnreadablePushUrl)?
+        .unwrap_or(primary_url);
+    let mut destination = repository
+        .remote_anonymous(push_url)
+        .map_err(|_| PushError::InvalidPushUrl)?;
+    let mut rejected = None;
+    let result = {
+        let mut callbacks = git2::RemoteCallbacks::new();
+        let mut attempts = 0;
+        callbacks.credentials(|url, username, allowed| {
+            attempts += 1;
+            if attempts > 3 {
+                return Err(git2::Error::from_str("authentication refused"));
+            }
+            if allowed.contains(git2::CredentialType::SSH_KEY) {
+                git2::Cred::ssh_key_from_agent(username.unwrap_or("git"))
+            } else if allowed.contains(git2::CredentialType::USERNAME) {
+                git2::Cred::username(username.unwrap_or("git"))
+            } else {
+                git2::Cred::credential_helper(&repository.config()?, url, username)
+                    .or_else(|_| git2::Cred::default())
+            }
+        });
+        callbacks.push_negotiation(|updates| {
+            if updates
+                .iter()
+                .any(|update| update.dst() != reviewed || update.dst_refname().ok() != Some(branch))
+            {
+                return Err(git2::Error::from_str("Head changed since review"));
+            }
+            Ok(())
+        });
+        callbacks.push_update_reference(|_, status| {
+            if let Some(status) = status {
+                rejected = Some(status.to_owned());
+            }
+            Ok(())
+        });
+        let mut options = git2::PushOptions::new();
+        options.remote_callbacks(callbacks);
+        destination.push(&[format!("{branch}:{branch}")], Some(&mut options))
+    };
+    result.map_err(|error| {
+        if error.code() == ErrorCode::NotFastForward {
+            PushError::NonFastForward
+        } else {
+            PushError::Refused {
+                reason: error
+                    .message()
+                    .lines()
+                    .next()
+                    .unwrap_or("unknown error")
+                    .to_owned(),
+            }
+        }
+    })?;
+    if let Some(reason) = rejected {
+        return Err(PushError::Refused { reason });
+    }
+    let compare_url = origin.url().ok().and_then(|url| compare_url(url, branch));
+    Ok(PushReport {
+        status: "branch pushed to origin".to_owned(),
+        compare_url,
+    })
+}
+
+fn compare_url(remote: &str, branch: &str) -> Option<String> {
+    let project = remote
+        .strip_prefix("git@github.com:")
+        .or_else(|| remote.strip_prefix("https://github.com/"))
+        .or_else(|| remote.strip_prefix("ssh://git@github.com/"))?;
+    let project = project
+        .trim_end_matches('/')
+        .strip_suffix(".git")
+        .unwrap_or(project.trim_end_matches('/'));
+    if project.split('/').count() != 2 || project.split('/').any(str::is_empty) {
+        return None;
+    }
+    let branch = branch.strip_prefix("refs/heads/")?;
+    let encoded = branch.bytes().fold(String::new(), |mut output, byte| {
+        use std::fmt::Write;
+        if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) {
+            output.push(char::from(byte));
+        } else {
+            let _ = write!(output, "%{byte:02X}");
+        }
+        output
+    });
+    Some(format!(
+        "https://github.com/{project}/compare/{encoded}?expand=1"
+    ))
 }
