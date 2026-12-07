@@ -93,6 +93,33 @@ describe('the diff view', () => {
     page.unmount();
   });
 
+  it.each(['Base', 'Head'])(
+    'keeps the original Side when Shift+click extends toward %s',
+    async (side) => {
+      const page = mount(DiffVersionView, {
+        props: { version: acrossTheWire(workedExample) },
+        attachTo: document.body,
+      });
+      const first = page.get('.row[data-side="Base"] .text');
+      await first.trigger('pointerdown', { button: 0 });
+      const range = document.createRange();
+      range.selectNodeContents(first.element);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      const anchor = selection?.anchorNode;
+      await first.trigger('pointerup', { button: 0 });
+      await page
+        .get(`.row[data-side="${side}"] .text`)
+        .trigger('pointerdown', { button: 0, shiftKey: true });
+      expect(page.get('.diff-version').attributes('data-selection-side')).toBe('Base');
+      expect(selection?.rangeCount).toBe(1);
+      expect(selection?.anchorNode).toBe(anchor);
+      selection?.removeAllRanges();
+      page.unmount();
+    },
+  );
+
   it('keeps multiline token colors and escapes source markup', () => {
     const source = '/* start\nmiddle\n*/\nconst TEXT: &str = "<img src=x onerror=alert(1)>";\n';
     const version = {

@@ -38,9 +38,18 @@ function highlightedLine(index: number, row: DiffRow, side: Side = row.side): st
 function startSelection(event: PointerEvent): void {
   if (event.button !== 0 || !(event.target instanceof Element)) return;
   const code = event.target.closest('.row .text');
+  const selection = window.getSelection();
+  if (
+    code !== null &&
+    event.shiftKey &&
+    selectionSide.value !== null &&
+    selection !== null &&
+    selection.rangeCount > 0
+  )
+    return;
   const side = code?.closest<HTMLElement>('.row')?.dataset.side;
   selectionSide.value = side === 'Base' || side === 'Head' ? side : null;
-  if (code !== null) window.getSelection()?.removeAllRanges();
+  if (code !== null) selection?.removeAllRanges();
 }
 
 function copySelection(event: ClipboardEvent): void {
