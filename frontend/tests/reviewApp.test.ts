@@ -82,6 +82,28 @@ describe('the page a Review session opens', () => {
     page.unmount();
   });
 
+  it('keeps Base and Head in the header and preserves the file tree when it is hidden', async () => {
+    const page = await mountReviewPage();
+    expect(page.get('.topbar .review-pair').text()).toContain('Base test-base-');
+    expect(page.get('.topbar .review-pair').text()).toContain('Head test-head-');
+    expect(page.find('.workspace .review-pair').exists()).toBe(false);
+    const code = page.get('.file-content').element;
+    const tree = page.get('#file-tree').element;
+    await page.get('.file-filter input').setValue('version-1');
+    await page.get('.files summary').trigger('click');
+    expect((page.get('.files details').element as HTMLDetailsElement).open).toBe(false);
+    await page.get('[aria-label="Hide file tree"]').trigger('click');
+    expect(page.get('.tree-toggle').attributes('aria-expanded')).toBe('false');
+    expect(page.get('#file-tree').attributes('style')).toContain('display: none');
+    expect(page.get('.file-content').element).toBe(code);
+    await page.get('[aria-label="Show file tree"]').trigger('click');
+    expect(page.get('#file-tree').isVisible()).toBe(true);
+    expect(page.get('#file-tree').element).toBe(tree);
+    expect((page.get('.file-filter input').element as HTMLInputElement).value).toBe('version-1');
+    expect((page.get('.files details').element as HTMLDetailsElement).open).toBe(false);
+    page.unmount();
+  });
+
   it('banners a newer Diff version and never redraws what it shows', async () => {
     const host = await openReviewPage();
 

@@ -12,6 +12,7 @@ const props = withDefaults(
     disabled?: boolean;
     lineComments?: LineComment[];
     selectedAnchor?: Anchor | null;
+    treeCollapsed?: boolean;
   }>(),
   { lineComments: () => [], selectedAnchor: null },
 );
@@ -121,12 +122,19 @@ function shown(number: number | undefined): string {
 <template>
   <section
     class="diff-version"
+    :class="{ 'tree-collapsed': treeCollapsed }"
     :data-version="version.number"
     :data-selection-side="selectionSide"
     @pointerdown="startSelection"
     @copy="copySelection"
   >
-    <FileTree :files="version.files" :selected-path="selectedPath" @select="navigateFile" />
+    <FileTree
+      id="file-tree"
+      v-show="!treeCollapsed"
+      :files="version.files"
+      :selected-path="selectedPath"
+      @select="navigateFile"
+    />
     <div class="file-content">
       <div class="diff-layout" role="group" aria-label="Diff layout">
         <button
@@ -232,6 +240,9 @@ function shown(number: number | undefined): string {
 .file-content {
   min-width: 0;
   user-select: none;
+}
+.diff-version.tree-collapsed {
+  grid-template-columns: minmax(0, 1fr);
 }
 .file-content .text,
 .file-content .line-comment,

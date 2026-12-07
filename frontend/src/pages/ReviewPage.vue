@@ -34,6 +34,7 @@ const finished = computed(() => judgment.value !== null);
 const editor = ref<HTMLTextAreaElement | null>(null);
 const reviewPopover = ref<HTMLElement | null>(null);
 const reviewOpen = ref(false);
+const treeCollapsed = ref(false);
 let socket: WebSocket | null = null;
 let reconnect: ReturnType<typeof setTimeout> | null = null;
 let unmounted = false;
@@ -158,7 +159,31 @@ onBeforeUnmount(() => {
 
 <template>
   <header class="topbar">
+    <button
+      type="button"
+      class="tree-toggle secondary"
+      aria-controls="file-tree"
+      :aria-expanded="!treeCollapsed"
+      :aria-label="treeCollapsed ? 'Show file tree' : 'Hide file tree'"
+      :title="treeCollapsed ? 'Show file tree' : 'Hide file tree'"
+      @click="treeCollapsed = !treeCollapsed"
+    >
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
+        <rect x="2" y="3" width="16" height="14" rx="2" />
+        <path d="M7 3v14" />
+      </svg>
+    </button>
     <h1>Local Review</h1>
+    <div v-if="version !== null" class="review-pair">
+      <span
+        >Base <code :title="version.base_oid">{{ version.base_oid.slice(0, 10) }}</code></span
+      >
+      <span aria-hidden="true">→</span>
+      <span
+        >Head <code :title="version.head_oid">{{ version.head_oid.slice(0, 10) }}</code></span
+      >
+      <span class="version-number">Diff version {{ version.number }}</span>
+    </div>
     <button
       type="button"
       class="review-toggle"
@@ -178,15 +203,6 @@ onBeforeUnmount(() => {
   </p>
   <div v-if="version !== null" class="workspace">
     <div class="diff-panel">
-      <div class="review-pair">
-        <span
-          >Base <code>{{ version.base_oid.slice(0, 10) }}</code></span
-        ><span>→</span>
-        <span
-          >Head <code>{{ version.head_oid.slice(0, 10) }}</code></span
-        >
-        <span class="version-number">Diff version {{ version.number }}</span>
-      </div>
       <p class="diff-rule">
         Changes from the merge base to Head.
         <template v-if="!finished">Select a line number to write a Line comment.</template>
@@ -196,6 +212,7 @@ onBeforeUnmount(() => {
         :line-comments="captured"
         :selected-anchor="anchor"
         :disabled="finished || busy || anchor !== null"
+        :tree-collapsed="treeCollapsed"
         @select-line="selectLine"
       >
         <template #editor>

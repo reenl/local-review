@@ -23,7 +23,10 @@ become **Outdated** against the new version.
 - This finished view lives only in the open tab. The CLI writes the review output and exits normally;
   the page stops reconnecting, and refreshing it after exit is not supported. Keeping the view open
   does not keep the **Review session** active or allow its **Judgment** to change.
-- The compact header stays visible while scrolling. Its **Review** button opens the review controls
+- The **Review** fills the browser width. The compact header stays visible while scrolling and
+  displays **Base**, **Head**, and the **Diff version**. A header toggle hides the file tree to give
+  the code its width back; reopening it preserves the filter and expanded folders.
+  Its **Review** button opens the review controls
   in a popover anchored below the button, keeping the code interactive. Escape or an outside click
   dismisses it while preserving drafts. Changed files appear in a
   collapsible folder tree on the left. Filtering that tree narrows navigation without hiding code,
