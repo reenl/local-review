@@ -26,8 +26,10 @@ missing_docs_in_private_items = "allow"
 [dependencies]
 axum = { version = "0.8.9", features = ["ws"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+git2 = "0.21.0"
 prost = "0.13.5"
 rust-embed = { version = "8.14.0", features = ["mime-guess"] }
+thiserror = "2"
 tokio = { version = "1.53.2", features = ["macros", "net", "rt", "signal", "time"] }
 
 [build-dependencies]

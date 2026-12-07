@@ -1,5 +1,7 @@
 #[path = "common/review.rs"]
 mod harness;
+#[path = "common/repository.rs"]
+mod repository;
 
 use std::error::Error;
 use std::os::unix::fs::PermissionsExt;
@@ -43,6 +45,7 @@ fn opened_url(marker: &Path) -> Option<String> {
 #[test]
 fn review_asks_the_desktop_to_open_its_own_url() -> TestResult {
     let temporary = tempfile::tempdir()?;
+    repository::review_repository(temporary.path())?;
     let launcher = temporary.path().join("launcher");
     let marker = temporary.path().join("opened");
     std::fs::create_dir_all(&launcher)?;
@@ -60,6 +63,7 @@ fn review_asks_the_desktop_to_open_its_own_url() -> TestResult {
 #[test]
 fn no_open_does_not_ask_the_desktop() -> TestResult {
     let temporary = tempfile::tempdir()?;
+    repository::review_repository(temporary.path())?;
     let launcher = temporary.path().join("launcher");
     let marker = temporary.path().join("opened");
     std::fs::create_dir_all(&launcher)?;
@@ -77,6 +81,7 @@ fn no_open_does_not_ask_the_desktop() -> TestResult {
 #[test]
 fn a_launcher_that_refuses_to_run_does_not_fail_the_review() -> TestResult {
     let temporary = tempfile::tempdir()?;
+    repository::review_repository(temporary.path())?;
     let launcher = temporary.path().join("launcher");
     std::fs::create_dir_all(&launcher)?;
     let path = path_with_launcher(&launcher, "#!/bin/sh\nexit 1\n")?;
