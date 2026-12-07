@@ -1,4 +1,4 @@
-use crate::protocol::{Judgment, WriteLineComment};
+use crate::protocol::{GenericComment, Judgment, WriteLineComment};
 use crate::review_session::FeedbackError;
 use axum::Router;
 use axum::body::{Body, Bytes};
@@ -58,6 +58,7 @@ fn router(session: Arc<ReviewSession>) -> Router {
             "/api/review-comment",
             get(fetch_review_comments).post(write_line_comment),
         )
+        .route("/api/generic-comment", post(write_generic_comment))
         .route("/api/judgment", post(take_judgment))
         .fallback(assets::respond)
         .with_state(session)
@@ -166,6 +167,23 @@ async fn take_judgment(
     };
     match session.judge(judgment) {
         Ok(()) => protobuf_body(&[]),
+        Err(error) => feedback_error(&error),
+    }
+}
+
+async fn write_generic_comment(
+    State(session): State<Arc<ReviewSession>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if !action_is_ours(&headers, &session) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Ok(request) = GenericComment::decode(body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    match session.write_generic_comment(&request) {
+        Ok(captured) => protobuf_body(&captured.encode_to_vec()),
         Err(error) => feedback_error(&error),
     }
 }

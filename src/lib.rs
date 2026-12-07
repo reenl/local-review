@@ -15,6 +15,7 @@ pub use protocol::Anchor;
 pub use protocol::DiffFile;
 pub use protocol::DiffVersion;
 pub use protocol::DiffVersionOffer;
+pub use protocol::GenericComment;
 pub use protocol::Judgment;
 pub use protocol::JudgmentKind;
 pub use protocol::LineComment;

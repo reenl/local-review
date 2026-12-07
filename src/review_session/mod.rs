@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::net::SocketAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 use tokio::sync::watch;
 
 use crate::protocol::{
-    Judgment, JudgmentKind, LineComment, ReviewComments, Side, WriteLineComment,
+    GenericComment, Judgment, JudgmentKind, LineComment, ReviewComments, Side, WriteLineComment,
 };
 
 use crate::diff::DiffError;
@@ -42,6 +42,8 @@ impl VersionSelector {
 
 pub struct ReviewSession {
     latest: i32,
+    directory: PathBuf,
+    head_branch: Option<String>,
     pair: ReviewPair,
     address: SocketAddr,
     versions: BTreeMap<i32, DiffVersion>,
@@ -61,6 +63,8 @@ impl ReviewSession {
         versions.insert(FIRST_VERSION, version);
         Ok(Self {
             latest: FIRST_VERSION,
+            directory: directory.to_owned(),
+            head_branch: crate::diff::head_branch(directory, &pair.head),
             pair,
             address,
             versions,
@@ -105,12 +109,14 @@ struct ClientPresence {
 #[derive(Default)]
 struct Feedback {
     line_comments: Vec<LineComment>,
+    generic_comments: Vec<GenericComment>,
     outcome: Option<Outcome>,
     connected: bool,
 }
 
 #[derive(Clone, Copy)]
 enum Outcome {
+    Approve,
     FixReviewComments,
     Interrupted,
     Abandoned,
@@ -124,11 +130,13 @@ pub enum FeedbackError {
         "the Line comment must name a displayed line, a Side, a Diff version and nonempty text"
     )]
     InvalidLineComment,
-    #[error("write at least one Line comment before choosing Fix review comments")]
+    #[error("write at least one Review comment before choosing Fix review comments")]
     NoReviewComments,
+    #[error("a Generic comment needs nonempty text")]
+    EmptyGenericComment,
     #[error("the Review session could not read its feedback")]
     Unavailable,
-    #[error("choose Fix review comments to finish this Review session")]
+    #[error("choose Approve or Fix review comments to finish this Review session")]
     InvalidJudgment,
 }
 
@@ -206,19 +214,13 @@ impl ReviewSession {
         })
     }
 
-    pub fn review_comments(&self) -> Result<ReviewComments, FeedbackError> {
-        let feedback = self
-            .feedback
-            .lock()
-            .map_err(|_| FeedbackError::Unavailable)?;
-        Ok(ReviewComments {
-            line_comments: feedback.line_comments.clone(),
-        })
-    }
-
-    pub fn judge(&self, judgment: Judgment) -> Result<(), FeedbackError> {
-        if judgment.kind != i32::from(JudgmentKind::FixReviewComments) {
-            return Err(FeedbackError::InvalidJudgment);
+    pub fn write_generic_comment(
+        &self,
+        request: &GenericComment,
+    ) -> Result<GenericComment, FeedbackError> {
+        let body = request.body.trim();
+        if body.is_empty() {
+            return Err(FeedbackError::EmptyGenericComment);
         }
         let mut feedback = self
             .feedback
@@ -227,10 +229,44 @@ impl ReviewSession {
         if feedback.outcome.is_some() {
             return Err(FeedbackError::Ended);
         }
-        if feedback.line_comments.is_empty() {
+        let captured = GenericComment {
+            body: body.to_owned(),
+        };
+        feedback.generic_comments.push(captured.clone());
+        Ok(captured)
+    }
+
+    pub fn review_comments(&self) -> Result<ReviewComments, FeedbackError> {
+        let feedback = self
+            .feedback
+            .lock()
+            .map_err(|_| FeedbackError::Unavailable)?;
+        Ok(ReviewComments {
+            line_comments: feedback.line_comments.clone(),
+            generic_comments: feedback.generic_comments.clone(),
+        })
+    }
+
+    pub fn judge(&self, judgment: Judgment) -> Result<(), FeedbackError> {
+        let outcome = match JudgmentKind::try_from(judgment.kind) {
+            Ok(JudgmentKind::Approve) => Outcome::Approve,
+            Ok(JudgmentKind::FixReviewComments) => Outcome::FixReviewComments,
+            _ => return Err(FeedbackError::InvalidJudgment),
+        };
+        let mut feedback = self
+            .feedback
+            .lock()
+            .map_err(|_| FeedbackError::Unavailable)?;
+        if feedback.outcome.is_some() {
+            return Err(FeedbackError::Ended);
+        }
+        if matches!(outcome, Outcome::FixReviewComments)
+            && feedback.line_comments.is_empty()
+            && feedback.generic_comments.is_empty()
+        {
             return Err(FeedbackError::NoReviewComments);
         }
-        feedback.outcome = Some(Outcome::FixReviewComments);
+        feedback.outcome = Some(outcome);
         self.shutdown.send_replace(true);
         Ok(())
     }
@@ -272,7 +308,10 @@ impl ReviewSession {
             && feedback.outcome.is_none()
         {
             feedback.outcome = Some(
-                if feedback.connected || !feedback.line_comments.is_empty() {
+                if feedback.connected
+                    || !feedback.line_comments.is_empty()
+                    || !feedback.generic_comments.is_empty()
+                {
                     Outcome::Interrupted
                 } else {
                     Outcome::Abandoned
@@ -292,7 +331,29 @@ impl ReviewSession {
             .feedback
             .lock()
             .map_err(|_| FeedbackError::Unavailable)?;
+        let version = self
+            .versions
+            .get(&self.latest)
+            .ok_or(FeedbackError::Unavailable)?;
+        let push = if matches!(feedback.outcome, Some(Outcome::Approve)) {
+            Some(crate::diff::push_reviewed_head(
+                &self.directory,
+                self.head_branch.as_deref(),
+                &version.head_oid,
+            ))
+        } else {
+            None
+        };
+        let approved = push
+            .as_ref()
+            .map(|report| format!("Approve; {}", report.status))
+            .unwrap_or_default();
         let (name, exit_code, instruction) = match feedback.outcome {
+            Some(Outcome::Approve) => (
+                approved.as_str(),
+                0,
+                "Head is accepted. Any Review comments below are follow-up work; they do not block this change.",
+            ),
             Some(Outcome::FixReviewComments) => (
                 "Fix review comments",
                 10,
@@ -305,24 +366,29 @@ impl ReviewSession {
             ),
             Some(Outcome::Abandoned) | None => ("Abandoned", 130, "No work is authorised."),
         };
-        let version = self
-            .versions
-            .get(&self.latest)
-            .ok_or(FeedbackError::Unavailable)?;
-        let count = feedback.line_comments.len();
-        let kind = if count == 1 {
-            "Line comment"
-        } else {
-            "Line comments"
-        };
+        let mut counts = count_label(feedback.line_comments.len(), "Line comment");
+        let generic_count = feedback.generic_comments.len();
+        if generic_count > 0 {
+            let _ = write!(
+                counts,
+                ", {}",
+                count_label(generic_count, "Generic comment")
+            );
+        }
         let mut markdown = format!(
-            "# {name}\n\n{instruction}\n\nBase: {} ({})\nHead: {} ({})\nMerge base: {}\n\n{count} {kind}\n",
+            "# {name}\n\n{instruction}\n\nBase: {} ({})\nHead: {} ({})\nMerge base: {}\n\n{counts}\n",
             self.pair.base,
             version.base_oid,
             self.pair.head,
             version.head_oid,
             version.merge_base_oid
         );
+        if generic_count > 0 {
+            markdown.push_str("\n## Generic comments\n");
+            for captured in &feedback.generic_comments {
+                let _ = writeln!(markdown, "\n{}", captured.body);
+            }
+        }
         let mut grouped: BTreeMap<&str, Vec<&LineComment>> = BTreeMap::new();
         for captured in &feedback.line_comments {
             if let Some(anchor) = &captured.anchor {
@@ -350,6 +416,9 @@ impl ReviewSession {
                 }
             }
         }
+        if let Some(url) = push.and_then(|report| report.compare_url) {
+            let _ = writeln!(markdown, "\n[Open the compare page]({url})");
+        }
         Ok(Conclusion {
             markdown,
             exit_code,
@@ -366,4 +435,9 @@ fn inline_code(text: &str) -> String {
             + 1,
     );
     format!("{fence} {text} {fence}")
+}
+
+fn count_label(count: usize, kind: &str) -> String {
+    let plural = if count == 1 { "" } else { "s" };
+    format!("{count} {kind}{plural}")
 }

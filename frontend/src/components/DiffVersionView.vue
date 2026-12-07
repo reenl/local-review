@@ -33,6 +33,10 @@ function lineCommentsHere(path: string, row: DiffRow): LineComment[] {
   );
 }
 
+function navigateFile(index: number): void {
+  document.getElementById(`file-${index}`)?.scrollIntoView({ block: 'start' });
+}
+
 function shown(number: number | undefined): string {
   return number === undefined ? '' : String(number);
 }
@@ -42,7 +46,7 @@ function shown(number: number | undefined): string {
   <section class="diff-version" :data-version="version.number">
     <ol class="files">
       <li v-for="(file, index) in version.files" :key="file.path" :data-file="file.path">
-        <a :href="`#file-${index}`">{{ file.path }}</a>
+        <button type="button" @click="navigateFile(index)">{{ file.path }}</button>
       </li>
     </ol>
     <section
@@ -147,7 +151,7 @@ function shown(number: number | undefined): string {
   gap: 0.4rem;
   margin-bottom: 1.5rem;
 }
-.files a {
+.files button {
   display: block;
   color: var(--muted);
   text-decoration: none;
@@ -244,5 +248,11 @@ function shown(number: number | undefined): string {
   .inline-editor {
     margin-left: 1rem;
   }
+}
+.line-comment-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+  line-height: 1.6;
 }
 </style>

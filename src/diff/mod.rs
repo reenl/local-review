@@ -86,3 +86,23 @@ fn side_of(kind: git::RowKind) -> Side {
         git::RowKind::Context | git::RowKind::Added => Side::Head,
     }
 }
+
+pub struct PushReport {
+    pub status: String,
+    pub compare_url: Option<String>,
+}
+
+pub fn head_branch(directory: &Path, reference: &str) -> Option<String> {
+    let repository = git::open(directory).ok()?;
+    git::branch_of(&repository, reference)
+}
+
+pub fn push_reviewed_head(directory: &Path, branch: Option<&str>, reviewed: &str) -> PushReport {
+    match git::push_reviewed_head(directory, branch, reviewed) {
+        Ok(report) => report,
+        Err(reason) => PushReport {
+            status: reason,
+            compare_url: None,
+        },
+    }
+}

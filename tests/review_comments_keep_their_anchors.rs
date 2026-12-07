@@ -119,7 +119,7 @@ fn another_page_cannot_capture_review_comments_or_take_a_judgment() -> TestResul
     repository::review_repository(temporary.path())?;
     let (mut review, _) = harness::start(&["--no-open"], temporary.path(), None)?;
     let client = Client::new();
-    for path in ["review-comment", "judgment"] {
+    for path in ["review-comment", "generic-comment", "judgment"] {
         for (content_type, origin) in [
             ("text/plain", review.origin.as_str()),
             ("application/x-protobuf", "https://stranger.example"),

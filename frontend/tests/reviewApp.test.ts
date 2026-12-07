@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp, nextTick } from 'vue';
-import App from '../src/App.vue';
+import { nextTick } from 'vue';
+import { mountReviewPage } from './reviewPage';
 import { DiffVersion, DiffVersionOffer, ReviewComments, Side } from '../src/gen/review.v1';
 import type { VersionSelector } from '../src/api/diffVersion';
 import { FakeSocket, lastOpenedSocket, socketFrame } from './fakeSocket';
@@ -37,15 +37,9 @@ vi.mock('../src/api/diffVersion', () => {
   };
 });
 
-function mountReviewPage(): HTMLElement {
-  const host = document.createElement('div');
-  document.body.append(host);
-  createApp(App).mount(host);
-  return host;
-}
-
 async function openReviewPage(): Promise<HTMLElement> {
-  const host = mountReviewPage();
+  const wrapper = await mountReviewPage();
+  const host = wrapper.element as HTMLElement;
   await vi.waitFor(() => expect(host.textContent).toContain('notes/version-1.md'));
   return host;
 }
@@ -59,7 +53,8 @@ describe('the page a Review session opens', () => {
     vi.stubGlobal('fetch', async () => ({
       ok: true,
       headers: { get: () => 'application/x-protobuf' },
-      arrayBuffer: async () => ReviewComments.encode({ line_comments: [] }).finish().buffer,
+      arrayBuffer: async () =>
+        ReviewComments.encode({ line_comments: [], generic_comments: [] }).finish().buffer,
     }));
   });
 

@@ -9,6 +9,7 @@ pub use generated::DiffHunk;
 pub use generated::DiffRow;
 pub use generated::DiffVersion;
 pub use generated::DiffVersionOffer;
+pub use generated::GenericComment;
 pub use generated::Judgment;
 pub use generated::JudgmentKind;
 pub use generated::LineComment;

@@ -1,8 +1,9 @@
-import { mount, flushPromises } from '@vue/test-utils';
+import { flushPromises } from '@vue/test-utils';
 import { afterEach, expect, it, vi } from 'vitest';
-import App from '../src/App.vue';
+import { mountReviewPage } from './reviewPage';
 import {
   DiffVersion,
+  GenericComment,
   Side,
   WriteLineComment,
   LineComment,
@@ -57,7 +58,7 @@ it('captures a Line comment on the selected Side before asking the agent to fix 
       } else if (url === '/api/judgment') {
         judgments.push(Judgment.decode(new Uint8Array(init?.body as Uint8Array)));
         body = new Uint8Array();
-      } else body = ReviewComments.encode({ line_comments: [] }).finish();
+      } else body = ReviewComments.encode({ line_comments: [], generic_comments: [] }).finish();
       return {
         ok: true,
         status: 200,
@@ -67,7 +68,7 @@ it('captures a Line comment on the selected Side before asking the agent to fix 
       };
     }),
   );
-  const wrapper = mount(App);
+  const wrapper = await mountReviewPage();
   await flushPromises();
   expect(wrapper.get('[data-action="fix-review-comments"]').attributes('disabled')).toBeDefined();
   await wrapper
@@ -106,7 +107,7 @@ it('keeps the draft and takes no Judgment if saving during finish fails', async 
         throw new Error('Connection lost. Your Line comment was not saved.');
       const body = url.startsWith('/api/diff-version')
         ? DiffVersion.encode(version).finish()
-        : ReviewComments.encode({ line_comments: [] }).finish();
+        : ReviewComments.encode({ line_comments: [], generic_comments: [] }).finish();
       return {
         ok: true,
         headers: { get: () => 'application/x-protobuf' },
@@ -115,7 +116,7 @@ it('keeps the draft and takes no Judgment if saving during finish fails', async 
       };
     }),
   );
-  const wrapper = mount(App);
+  const wrapper = await mountReviewPage();
   await flushPromises();
   await wrapper
     .get('button[aria-label="Write Line comment on Head line 1 in src/plan.rs"]')
@@ -151,7 +152,7 @@ it('restores saved Review comments when the page is reopened', async () => {
     vi.fn(async (url: string) => {
       const body = url.startsWith('/api/diff-version')
         ? DiffVersion.encode(version).finish()
-        : ReviewComments.encode({ line_comments: [saved] }).finish();
+        : ReviewComments.encode({ line_comments: [saved], generic_comments: [] }).finish();
       return {
         ok: true,
         headers: { get: () => 'application/x-protobuf' },
@@ -160,7 +161,7 @@ it('restores saved Review comments when the page is reopened', async () => {
       };
     }),
   );
-  const wrapper = mount(App);
+  const wrapper = await mountReviewPage();
   await flushPromises();
   expect(wrapper.text()).toContain('Saved before reopening.');
   expect(wrapper.get('[data-action="fix-review-comments"]').attributes('disabled')).toBeUndefined();
@@ -174,7 +175,7 @@ it('reconnects a dropped socket without discarding the draft', async () => {
     vi.fn(async (url: string) => {
       const body = url.startsWith('/api/diff-version')
         ? DiffVersion.encode(version).finish()
-        : ReviewComments.encode({ line_comments: [] }).finish();
+        : ReviewComments.encode({ line_comments: [], generic_comments: [] }).finish();
       return {
         ok: true,
         headers: { get: () => 'application/x-protobuf' },
@@ -183,7 +184,7 @@ it('reconnects a dropped socket without discarding the draft', async () => {
       };
     }),
   );
-  const wrapper = mount(App);
+  const wrapper = await mountReviewPage();
   await flushPromises();
   await wrapper
     .get('button[aria-label="Write Line comment on Head line 1 in src/plan.rs"]')
@@ -223,7 +224,8 @@ it.each(['', 'Additional feedback.'])(
         } else if (url === '/api/judgment') {
           actions.push('Fix review comments');
           body = new Uint8Array();
-        } else body = ReviewComments.encode({ line_comments: [saved] }).finish();
+        } else
+          body = ReviewComments.encode({ line_comments: [saved], generic_comments: [] }).finish();
         return {
           ok: true,
           headers: { get: () => 'application/x-protobuf' },
@@ -232,7 +234,7 @@ it.each(['', 'Additional feedback.'])(
         };
       }),
     );
-    const wrapper = mount(App);
+    const wrapper = await mountReviewPage();
     await flushPromises();
     await wrapper
       .get('button[aria-label="Write Line comment on Base line 1 in src/plan.rs"]')
@@ -253,3 +255,67 @@ it.each(['', 'Additional feedback.'])(
     wrapper.unmount();
   },
 );
+
+it('approves with no Review comments', async () => {
+  const judgments: Judgment[] = [];
+  vi.stubGlobal('WebSocket', FakeSocket);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      let body: Uint8Array;
+      if (url.startsWith('/api/diff-version')) body = DiffVersion.encode(version).finish();
+      else if (url === '/api/judgment') {
+        judgments.push(Judgment.decode(new Uint8Array(init?.body as Uint8Array)));
+        body = new Uint8Array();
+      } else body = ReviewComments.encode({ line_comments: [], generic_comments: [] }).finish();
+      return {
+        ok: true,
+        headers: { get: () => 'application/x-protobuf' },
+        arrayBuffer: async () =>
+          body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength),
+      };
+    }),
+  );
+  const wrapper = await mountReviewPage();
+  await flushPromises();
+  expect(wrapper.get('[data-action="approve"]').attributes('disabled')).toBeUndefined();
+  await wrapper.get('[data-action="approve"]').trigger('click');
+  await flushPromises();
+  expect(judgments).toEqual([{ kind: JudgmentKind.APPROVE }]);
+  expect(wrapper.text()).toContain('Review approved');
+  wrapper.unmount();
+});
+
+it('sends a Generic comment draft with Fix review comments without selecting a line', async () => {
+  const actions: string[] = [];
+  vi.stubGlobal('WebSocket', FakeSocket);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      let body: Uint8Array;
+      if (url.startsWith('/api/diff-version')) body = DiffVersion.encode(version).finish();
+      else if (url === '/api/generic-comment') {
+        const captured = GenericComment.decode(new Uint8Array(init?.body as Uint8Array));
+        actions.push(captured.body);
+        body = GenericComment.encode(captured).finish();
+      } else if (url === '/api/judgment') {
+        actions.push('Fix review comments');
+        body = new Uint8Array();
+      } else body = ReviewComments.encode({ line_comments: [], generic_comments: [] }).finish();
+      return {
+        ok: true,
+        headers: { get: () => 'application/x-protobuf' },
+        arrayBuffer: async () =>
+          body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength),
+      };
+    }),
+  );
+  const wrapper = await mountReviewPage();
+  await wrapper.get('#generic-comment').setValue('Explain the overall approach.');
+  expect(wrapper.get('[data-action="fix-review-comments"]').attributes('disabled')).toBeUndefined();
+  await wrapper.get('[data-action="fix-review-comments"]').trigger('click');
+  await flushPromises();
+  expect(actions).toEqual(['Explain the overall approach.', 'Fix review comments']);
+  expect(wrapper.text()).toContain('Review sent to your agent');
+  wrapper.unmount();
+});
