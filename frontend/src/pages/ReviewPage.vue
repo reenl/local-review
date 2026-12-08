@@ -8,7 +8,8 @@ import {
   writeGenericComment,
   takeJudgment,
 } from '../api/reviewComments';
-import { displayAnchor } from '../lineCommentDisplay';
+import { displayAnchor, lineCommentHeading } from '../lineCommentDisplay';
+import ReviewCommentView from '../components/ReviewCommentView.vue';
 import DiffVersionView from '../components/DiffVersionView.vue';
 import { JudgmentKind } from '../gen/review.v1';
 import type {
@@ -352,7 +353,6 @@ onBeforeUnmount(() => {
       <article v-for="(item, index) in captured" :key="index" class="sidebar-line-comment">
         <p class="anchor-position">
           {{ item.anchor?.path }}
-          <span v-if="item.display?.outdated" class="outdated-label">Outdated</span>
         </p>
         <p
           v-if="version !== null && displayAnchor(item, version.number) === undefined"
@@ -360,17 +360,20 @@ onBeforeUnmount(() => {
         >
           This location is absent from the displayed diff.
         </p>
-        <blockquote>{{ item.quoted_text }}</blockquote>
-        <p class="line-comment-body">{{ item.body }}</p>
+        <ReviewCommentView
+          :heading="lineCommentHeading(item)"
+          :body="item.body"
+          :quote="item.quoted_text"
+          :outdated="item.display?.outdated"
+        />
       </article>
-      <article
+      <ReviewCommentView
         v-for="(item, index) in genericComments"
-        :key="`generic-${index}`"
+        :key="index"
         class="generic-comment"
-      >
-        <p class="anchor-position">Generic comment</p>
-        <p class="generic-comment-body">{{ item.body }}</p>
-      </article>
+        heading="Generic comment"
+        :body="item.body"
+      />
     </aside>
   </div>
   <p v-else-if="failure === null" class="loading">Opening your diff…</p>
@@ -380,9 +383,13 @@ onBeforeUnmount(() => {
     aria-label="Saved Generic comments"
   >
     <h2>Generic comments</h2>
-    <article v-for="(item, index) in genericComments" :key="index" class="generic-comment">
-      <p class="generic-comment-body">{{ item.body }}</p>
-    </article>
+    <ReviewCommentView
+      v-for="(item, index) in genericComments"
+      :key="index"
+      class="generic-comment"
+      heading="Generic comment"
+      :body="item.body"
+    />
   </section>
   <section
     v-if="!finished"
@@ -428,10 +435,13 @@ onBeforeUnmount(() => {
       </button>
     </p>
     <div class="generic-comments">
-      <article v-for="(item, index) in genericComments" :key="index" class="generic-comment">
-        <p class="anchor-position">Generic comment</p>
-        <p class="generic-comment-body">{{ item.body }}</p>
-      </article>
+      <ReviewCommentView
+        v-for="(item, index) in genericComments"
+        :key="index"
+        class="generic-comment"
+        heading="Generic comment"
+        :body="item.body"
+      />
       <form v-if="!finished" @submit.prevent="saveGenericComment">
         <label for="generic-comment">Generic comment</label>
         <textarea
@@ -539,8 +549,7 @@ onBeforeUnmount(() => {
   width: 100%;
 }
 .generic-comment {
-  border-top: 1px solid var(--border);
-  padding-top: 1rem;
+  margin-top: 0.75rem;
 }
 .generic-comment-body {
   white-space: pre-wrap;

@@ -116,7 +116,13 @@ describe('the diff view', () => {
       },
     });
     const saved = page.get('.line-comment');
-    expect(saved.text()).toContain('Outdated');
+    expect(saved.get('summary').text()).toContain('Comment on line 2');
+    expect(saved.get('summary').text()).toContain('Outdated');
+    expect(saved.get('.comment-author').text()).toContain('User');
+    await saved.get('summary').trigger('click');
+    expect((saved.element as HTMLDetailsElement).open).toBe(false);
+    await saved.get('summary').trigger('click');
+    expect((saved.element as HTMLDetailsElement).open).toBe(true);
     expect(saved.text()).not.toContain('Diff version');
     expect(saved.text()).not.toContain('Head line');
     expect(saved.text()).not.toContain('Saved');
