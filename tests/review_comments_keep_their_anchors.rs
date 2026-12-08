@@ -39,6 +39,7 @@ fn review_comments_keep_their_anchors_and_refuse_invalid_coordinates() -> TestRe
         .timeout(std::time::Duration::from_secs(10))
         .build()?;
     let judgment = Judgment {
+        diff_version: None,
         kind: JudgmentKind::FixReviewComments.into(),
     };
     assert_eq!(
@@ -119,7 +120,12 @@ fn another_page_cannot_capture_review_comments_or_take_a_judgment() -> TestResul
     repository::review_repository(temporary.path())?;
     let (mut review, _) = harness::start(&["--no-open"], temporary.path(), None)?;
     let client = Client::new();
-    for path in ["review-comment", "generic-comment", "judgment"] {
+    for path in [
+        "review-comment",
+        "generic-comment",
+        "judgment",
+        "review-session/client/missing/diff-version",
+    ] {
         for (content_type, origin) in [
             ("text/plain", review.origin.as_str()),
             ("application/x-protobuf", "https://stranger.example"),

@@ -30,9 +30,12 @@ fn review_origins(address: SocketAddr) -> [String; 2] {
     ]
 }
 
-pub async fn carry(socket: WebSocket, offer: DiffVersionOffer) -> bool {
+pub async fn carry(socket: WebSocket, mut offers: tokio::sync::watch::Receiver<i32>) -> bool {
     let (mut sink, mut stream) = socket.split();
     let mut pinger = interval(LIVENESS_PING_INTERVAL);
+    let offer = DiffVersionOffer {
+        number: *offers.borrow_and_update(),
+    };
     if sink
         .send(Message::Binary(offer.encode_to_vec().into()))
         .await
@@ -55,6 +58,15 @@ pub async fn carry(socket: WebSocket, offer: DiffVersionOffer) -> bool {
                 sequence += 1;
                 awaiting_pong = true;
                 if sink.send(Message::Ping(sequence.to_be_bytes().to_vec().into())).await.is_err() {
+                    break;
+                }
+            }
+            changed = offers.changed() => {
+                if changed.is_err() {
+                    break;
+                }
+                let offer = DiffVersionOffer { number: *offers.borrow_and_update() };
+                if sink.send(Message::Binary(offer.encode_to_vec().into())).await.is_err() {
                     break;
                 }
             }

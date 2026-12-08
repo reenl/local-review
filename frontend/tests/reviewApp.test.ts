@@ -9,6 +9,7 @@ const requested = vi.hoisted(() => ({ selectors: [] as VersionSelector[] }));
 
 vi.mock('../src/api/reviewClient', () => ({
   openReviewClient: async () => ({ id: 'tab-1', accepted_version: 1 }),
+  acceptDiffVersion: async (id: string, number: number) => ({ id, accepted_version: number }),
 }));
 
 vi.mock('../src/api/diffVersion', () => {
@@ -129,25 +130,136 @@ describe('the page a Review session opens', () => {
     page.unmount();
   });
 
-  it('banners a newer Diff version and never redraws what it shows', async () => {
+  it('offers Reload code in the action bar without redrawing the diff', async () => {
     const host = await openReviewPage();
 
     lastOpenedSocket().push(socketFrame(DiffVersionOffer.encode({ number: 2 }).finish()));
     await nextTick();
 
-    expect(host.textContent).toContain('A newer Diff version is available: 2');
+    expect(host.querySelector('.diff-layout [data-action="reload-code"]')?.textContent).toContain(
+      'Reload code',
+    );
+    expect(host.querySelector('[data-action="decline-version"]')).toBeNull();
     expect(host.textContent).toContain('notes/version-1.md');
     expect(host.textContent).not.toContain('notes/version-2.md');
     expect(requested.selectors).toEqual([1]);
   });
 
-  it('banners nothing when the offer is the Diff version it already shows', async () => {
+  it('a_newer_diff_version_is_offered_never_drawn until this client accepts it', async () => {
+    const first = await mountReviewPage();
+    const firstSocket = lastOpenedSocket();
+    const second = await mountReviewPage();
+    const secondSocket = lastOpenedSocket();
+    const original = first.get('.diff-version').element;
+    firstSocket.push(socketFrame(DiffVersionOffer.encode({ number: 2 }).finish()));
+    secondSocket.push(socketFrame(DiffVersionOffer.encode({ number: 2 }).finish()));
+    await nextTick();
+    expect(first.get('.diff-version').element).toBe(original);
+    expect(requested.selectors).toEqual([1, 1]);
+    expect(second.get('[data-action="reload-code"]').text()).toContain('Reload code');
+    await first.get('[data-action="reload-code"]').trigger('click');
+    await vi.waitFor(() => expect(first.text()).toContain('notes/version-2.md'));
+    expect(first.find('[data-action="reload-code"]').exists()).toBe(false);
+    expect(second.text()).toContain('notes/version-1.md');
+    expect(second.find('[data-action="reload-code"]').exists()).toBe(true);
+    expect(requested.selectors).toEqual([1, 1, 2]);
+    first.unmount();
+    second.unmount();
+  });
+
+  it('keeps a saved Line comment readable after reloading code that removed its file', async () => {
+    vi.stubGlobal('fetch', async () => ({
+      ok: true,
+      headers: { get: () => 'application/x-protobuf' },
+      arrayBuffer: async () =>
+        ReviewComments.encode({
+          line_comments: [
+            {
+              diff_version: 1,
+              anchor: { path: 'notes/version-1.md', side: Side.HEAD, start_line: 1, end_line: 1 },
+              quoted_text: 'line 1',
+              display: undefined,
+              body: 'Keep this behavior.',
+            },
+          ],
+          generic_comments: [],
+        }).finish().buffer,
+    }));
+    const page = await mountReviewPage();
+    expect(page.get('.line-comment-body').text()).toBe('Keep this behavior.');
+    lastOpenedSocket().push(socketFrame(DiffVersionOffer.encode({ number: 2 }).finish()));
+    await nextTick();
+    await page.get('[data-action="reload-code"]').trigger('click');
+    await vi.waitFor(() => expect(page.get('.version-number').text()).toBe('Diff version 2'));
+    expect(page.text()).toContain('Keep this behavior.');
+    const saved = page.get('[aria-label="Review comments"]');
+    expect(saved.text()).toContain('notes/version-1.md');
+    expect(saved.text()).not.toContain('Head line');
+    expect(saved.text()).not.toContain('Diff version');
+    expect(page.find('.topbar .sidebar-toggle').exists()).toBe(false);
+    expect(
+      page.get('.layout-group').element.nextElementSibling?.getAttribute('aria-controls'),
+    ).toBe('review-sidebar');
+    expect(saved.get('blockquote').text()).toBe('line 1');
+    await page.get('[aria-label="Hide review sidebar"]').trigger('click');
+    expect(saved.attributes('style')).toContain('display: none');
+    await page.get('[aria-label="Show review sidebar"]').trigger('click');
+    expect(saved.isVisible()).toBe(true);
+    expect(saved.text()).toContain('Keep this behavior.');
+    expect(page.get('.review-toggle .count').text()).toBe('1');
+    page.unmount();
+  });
+
+  it('opens the sidebar when a different Line comment loses its inline location', async () => {
+    vi.stubGlobal('fetch', async (url: string) => {
+      const number = url.endsWith('/2') ? 2 : 1;
+      return {
+        ok: true,
+        headers: { get: () => 'application/x-protobuf' },
+        arrayBuffer: async () =>
+          ReviewComments.encode({
+            line_comments: [1, 2].map((original) => {
+              const anchor = {
+                path: `notes/version-${original}.md`,
+                side: Side.HEAD,
+                start_line: 1,
+                end_line: 1,
+              };
+              return {
+                diff_version: 1,
+                anchor,
+                quoted_text: `line ${original}`,
+                body: `Note ${original}`,
+                display: {
+                  diff_version: number,
+                  anchor: original === number ? anchor : undefined,
+                  outdated: original !== number,
+                },
+              };
+            }),
+            generic_comments: [],
+          }).finish().buffer,
+      };
+    });
+    const page = await mountReviewPage();
+    await page.get('[aria-label="Hide review sidebar"]').trigger('click');
+    lastOpenedSocket().push(socketFrame(DiffVersionOffer.encode({ number: 2 }).finish()));
+    await nextTick();
+    await page.get('[data-action="reload-code"]').trigger('click');
+    await vi.waitFor(() => expect(page.get('.version-number').text()).toBe('Diff version 2'));
+    expect(page.get('[aria-label="Hide review sidebar"]').attributes('aria-expanded')).toBe('true');
+    expect(page.get('.diff-version .line-comment').text()).toContain('Note 2');
+    expect(page.get('#review-sidebar').text()).toContain('Note 1');
+    page.unmount();
+  });
+
+  it('offers no reload when the Diff version is already displayed', async () => {
     const host = await openReviewPage();
 
     lastOpenedSocket().push(socketFrame(DiffVersionOffer.encode({ number: 1 }).finish()));
     await nextTick();
 
-    expect(host.textContent).not.toContain('newer Diff version');
+    expect(host.querySelector('[data-action="reload-code"]')).toBeNull();
     expect(requested.selectors).toEqual([1]);
   });
 

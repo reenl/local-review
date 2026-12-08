@@ -62,7 +62,11 @@ it('captures a Line comment on the selected Side before asking the agent to fix 
       else if (url === '/api/review-comment' && init?.method === 'POST') {
         const request = WriteLineComment.decode(new Uint8Array(init.body as Uint8Array));
         requests.push(request);
-        body = LineComment.encode({ ...request, quoted_text: 'old\n' }).finish();
+        body = LineComment.encode({
+          ...request,
+          quoted_text: 'old\n',
+          display: undefined,
+        }).finish();
       } else if (url === '/api/judgment') {
         judgments.push(Judgment.decode(new Uint8Array(init?.body as Uint8Array)));
         body = new Uint8Array();
@@ -96,14 +100,16 @@ it('captures a Line comment on the selected Side before asking the agent to fix 
   const lineComment = baseRow.element.nextElementSibling;
   expect(lineComment?.classList.contains('line-comment')).toBe(true);
   expect(lineComment?.textContent).toContain('Keep the original behavior.');
-  expect(wrapper.text()).toContain('Base line 1');
+  expect(lineComment?.textContent).not.toContain('Base line');
+  expect(lineComment?.textContent).not.toContain('Saved');
+  expect(lineComment?.textContent).not.toContain('Diff version');
   const diff = wrapper.get('.diff-version').element;
   const hunk = wrapper.get('.hunk').element;
   hunk.scrollLeft = 120;
   await wrapper.get('.review-toggle').trigger('click');
   await wrapper.get('[data-action="fix-review-comments"]').trigger('click');
   await flushPromises();
-  expect(judgments).toEqual([{ kind: JudgmentKind.FIX_REVIEW_COMMENTS }]);
+  expect(judgments).toEqual([{ kind: JudgmentKind.FIX_REVIEW_COMMENTS, diff_version: 1 }]);
   expect(wrapper.get('[role="status"]').text()).toBe('Review complete');
   expect(wrapper.get('[role="status"]').attributes('title')).toBe('Fix review comments requested');
   expect(wrapper.find('#review-panel').exists()).toBe(false);
@@ -170,6 +176,7 @@ it('restores saved Review comments when the page is reopened', async () => {
     anchor: { path: 'src/plan.rs', side: Side.HEAD, start_line: 1, end_line: 1 },
     body: 'Saved before reopening.',
     quoted_text: '    new\n',
+    display: undefined,
   };
   vi.stubGlobal('WebSocket', FakeSocket);
   vi.stubGlobal(
@@ -235,6 +242,7 @@ it.each(['', 'Additional feedback.'])(
       anchor: { path: 'src/plan.rs', side: Side.HEAD, start_line: 1, end_line: 1 },
       body: 'Already saved.',
       quoted_text: '    new\n',
+      display: undefined,
     };
     vi.stubGlobal('WebSocket', FakeSocket);
     vi.stubGlobal(
@@ -245,7 +253,11 @@ it.each(['', 'Additional feedback.'])(
         else if (url === '/api/review-comment' && init?.method === 'POST') {
           const request = WriteLineComment.decode(new Uint8Array(init.body as Uint8Array));
           actions.push(request.body);
-          body = LineComment.encode({ ...request, quoted_text: 'old\n' }).finish();
+          body = LineComment.encode({
+            ...request,
+            quoted_text: 'old\n',
+            display: undefined,
+          }).finish();
         } else if (url === '/api/judgment') {
           actions.push('Fix review comments');
           body = new Uint8Array();
@@ -321,7 +333,7 @@ it('approves with no Review comments', async () => {
   await wrapper.get('.review-toggle').trigger('click');
   await wrapper.get('[data-action="approve"]').trigger('click');
   await flushPromises();
-  expect(judgments).toEqual([{ kind: JudgmentKind.APPROVE }]);
+  expect(judgments).toEqual([{ kind: JudgmentKind.APPROVE, diff_version: 1 }]);
   expect(wrapper.get('[role="status"]').text()).toBe('Review complete');
   expect(wrapper.get('[role="status"]').attributes('title')).toBe('Review approved');
   expect(wrapper.find('#review-panel').exists()).toBe(false);

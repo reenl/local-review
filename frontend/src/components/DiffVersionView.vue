@@ -23,10 +23,29 @@ const collapsedFiles = ref(new Set<string>());
 const expandedContext = ref(new Map<string, { before: number; after: number }>());
 
 watch(
-  () => props.version.number,
-  () => {
-    reviewedFiles.value.clear();
-    collapsedFiles.value.clear();
+  () => props.version,
+  (current, previous) => {
+    if (current.number === previous.number) return;
+    const previousFiles = new Map(previous.files.map((file) => [file.path, file]));
+    const unchangedFiles = new Set(
+      current.files
+        .filter((file) => {
+          const before = previousFiles.get(file.path);
+          return (
+            before !== undefined &&
+            before.old_path === file.old_path &&
+            before.base_text === file.base_text &&
+            before.head_text === file.head_text
+          );
+        })
+        .map((file) => file.path),
+    );
+    for (const path of reviewedFiles.value) {
+      if (!unchangedFiles.has(path)) reviewedFiles.value.delete(path);
+    }
+    for (const path of collapsedFiles.value) {
+      if (!unchangedFiles.has(path)) collapsedFiles.value.delete(path);
+    }
     expandedContext.value.clear();
   },
 );
@@ -245,35 +264,39 @@ function shown(number: number | undefined): string {
           </svg>
         </button>
 
-        <div class="layout-group" role="group" aria-label="Diff layout">
-          <button
-            type="button"
-            class="layout-icon"
-            data-layout="split"
-            aria-label="Side by side"
-            title="Side by side"
-            :aria-pressed="layout === 'split'"
-            @click="layout = 'split'"
-          >
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
-              <rect x="2" y="3" width="16" height="14" rx="2" />
-              <path d="M10 3v14M5 7h2M5 10h2M13 7h2M13 10h2" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            class="layout-icon"
-            data-layout="unified"
-            aria-label="Unified"
-            title="Unified"
-            :aria-pressed="layout === 'unified'"
-            @click="layout = 'unified'"
-          >
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
-              <rect x="2" y="3" width="16" height="14" rx="2" />
-              <path d="M6 7h8M6 10h8M6 13h8" />
-            </svg>
-          </button>
+        <slot name="actions" />
+        <div class="layout-controls">
+          <div class="layout-group" role="group" aria-label="Diff layout">
+            <button
+              type="button"
+              class="layout-icon"
+              data-layout="split"
+              aria-label="Side by side"
+              title="Side by side"
+              :aria-pressed="layout === 'split'"
+              @click="layout = 'split'"
+            >
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
+                <rect x="2" y="3" width="16" height="14" rx="2" />
+                <path d="M10 3v14M5 7h2M5 10h2M13 7h2M13 10h2" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="layout-icon"
+              data-layout="unified"
+              aria-label="Unified"
+              title="Unified"
+              :aria-pressed="layout === 'unified'"
+              @click="layout = 'unified'"
+            >
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
+                <rect x="2" y="3" width="16" height="14" rx="2" />
+                <path d="M6 7h8M6 10h8M6 13h8" />
+              </svg>
+            </button>
+          </div>
+          <slot name="layout-actions" />
         </div>
       </div>
       <section
@@ -445,7 +468,8 @@ function shown(number: number | undefined): string {
 }
 .diff-layout {
   margin-bottom: 0.75rem;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 0.35rem;
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
@@ -459,7 +483,14 @@ function shown(number: number | undefined): string {
   padding: 0;
 }
 .diff-layout .tree-toggle {
-  margin-right: auto;
+  justify-self: start;
+}
+.reload-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2rem;
+  padding: 0.35rem 0.65rem;
 }
 .diff-layout svg,
 .context-expand svg {
@@ -468,6 +499,13 @@ function shown(number: number | undefined): string {
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+.layout-controls {
+  grid-column: 3;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 .layout-group {
   display: flex;

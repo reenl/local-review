@@ -99,6 +99,42 @@ describe('the diff view', () => {
     page.unmount();
   });
 
+  it('renders an Outdated Line comment inline at the supplied display Anchor', async () => {
+    const anchor = { path: 'notes/planning.md', side: Side.HEAD, start_line: 2, end_line: 2 };
+    const page = mount(DiffVersionView, {
+      props: {
+        version: { ...acrossTheWire(workedExample), number: 8 },
+        lineComments: [
+          {
+            diff_version: 7,
+            anchor,
+            quoted_text: '- write the diff slice',
+            body: 'Keep this behavior.',
+            display: { diff_version: 8, anchor, outdated: true },
+          },
+        ],
+      },
+    });
+    const saved = page.get('.line-comment');
+    expect(saved.get('summary').text()).toContain('Comment on line 2');
+    expect(saved.get('summary').text()).toContain('Outdated');
+    expect(saved.get('.comment-author').text()).toContain('User');
+    await saved.get('summary').trigger('click');
+    expect((saved.element as HTMLDetailsElement).open).toBe(false);
+    await saved.get('summary').trigger('click');
+    expect((saved.element as HTMLDetailsElement).open).toBe(true);
+    expect(saved.text()).not.toContain('Diff version');
+    expect(saved.text()).not.toContain('Head line');
+    expect(saved.text()).not.toContain('Saved');
+    expect(saved.get('blockquote').text()).toBe('- write the diff slice');
+    expect(saved.element.previousElementSibling?.getAttribute('data-new-line')).toBe('2');
+    expect(saved.element.previousElementSibling?.getAttribute('data-side')).toBe('Head');
+    await page.get('[data-layout="unified"]').trigger('click');
+    expect(page.findAll('.line-comment')).toHaveLength(1);
+    expect(page.get('.line-comment').text()).toContain('Keep this behavior.');
+    page.unmount();
+  });
+
   it('opens short skipped gaps without a separator', () => {
     const version = acrossTheWire(workedExample);
     const file = version.files[0];
@@ -144,7 +180,7 @@ describe('the diff view', () => {
     page.unmount();
   });
 
-  it('reopens a reviewed file through navigation and resets checks for a newer Diff version', async () => {
+  it('keeps an unchanged reviewed file open after navigation and a newer Diff version', async () => {
     const page = mount(DiffVersionView, {
       props: { version: acrossTheWire(workedExample) },
       attachTo: document.body,
@@ -158,8 +194,78 @@ describe('the diff view', () => {
     expect((first.get('input').element as HTMLInputElement).checked).toBe(true);
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
     await page.setProps({ version: { ...acrossTheWire(workedExample), number: 8 } });
-    expect((first.get('input').element as HTMLInputElement).checked).toBe(false);
+    expect((first.get('input').element as HTMLInputElement).checked).toBe(true);
     expect(first.get('.file-body').isVisible()).toBe(true);
+    page.unmount();
+  });
+
+  it('keeps unchanged reviewed files collapsed and reopens only changed files', async () => {
+    const page = mount(DiffVersionView, {
+      props: { version: acrossTheWire(workedExample) },
+      attachTo: document.body,
+    });
+    const unchanged = page.get('[data-file="notes/planning.md"].file');
+    const changed = page.get('[data-file="src/message.rs"].file');
+    await unchanged.get('input[type="checkbox"]').setValue(true);
+    await changed.get('input[type="checkbox"]').setValue(true);
+    const next = acrossTheWire(workedExample);
+    next.number = 8;
+    next.head_oid = 'new-head-oid';
+    const file = next.files.find((file) => file.path === 'src/message.rs');
+    if (!file) throw new Error('Expected the changed file');
+    file.head_text = 'pub fn message() -> String {\n    "updated".to_owned()\n}\n';
+    const row = file.hunks[0]?.rows.find((row) => row.new_line === 2);
+    if (!row) throw new Error('Expected the changed row');
+    row.text = '    "updated".to_owned()';
+    await page.setProps({ version: next });
+    expect((unchanged.get('input').element as HTMLInputElement).checked).toBe(true);
+    expect(unchanged.get('.file-body').isVisible()).toBe(false);
+    expect((changed.get('input').element as HTMLInputElement).checked).toBe(false);
+    expect(changed.get('.file-body').isVisible()).toBe(true);
+    page.unmount();
+  });
+
+  it.each(['Base', 'rename'] as const)(
+    'clears Reviewed when the %s changes without a Head edit',
+    async (change) => {
+      const page = mount(DiffVersionView, {
+        props: { version: acrossTheWire(workedExample) },
+        attachTo: document.body,
+      });
+      const file = page.get('[data-file="notes/planning.md"].file');
+      await file.get('input').setValue(true);
+      const next = acrossTheWire(workedExample);
+      next.number = 8;
+      const planning = next.files.find((file) => file.path === 'notes/planning.md');
+      if (!planning) throw new Error('Expected the planning file');
+      if (change === 'Base') {
+        planning.base_text = '# Planning\n- write the previous diff slice\n- review it\n';
+        const removed = planning.hunks[0]?.rows.find((row) => row.old_line === 2);
+        if (!removed) throw new Error('Expected the Base row');
+        removed.text = '- write the previous diff slice';
+      } else planning.old_path = 'notes/previous-planning.md';
+      await page.setProps({ version: next });
+      expect((file.get('input').element as HTMLInputElement).checked).toBe(false);
+      expect(file.get('.file-body').isVisible()).toBe(true);
+      page.unmount();
+    },
+  );
+
+  it('does not restore Reviewed when a removed file returns in a later Diff version', async () => {
+    const page = mount(DiffVersionView, {
+      props: { version: acrossTheWire(workedExample) },
+      attachTo: document.body,
+    });
+    await page.get('[data-file="notes/planning.md"].file input').setValue(true);
+    const removed = acrossTheWire(workedExample);
+    removed.number = 8;
+    removed.files = removed.files.filter((file) => file.path !== 'notes/planning.md');
+    await page.setProps({ version: removed });
+    expect(page.find('[data-file="notes/planning.md"].file').exists()).toBe(false);
+    await page.setProps({ version: { ...acrossTheWire(workedExample), number: 9 } });
+    const restored = page.get('[data-file="notes/planning.md"].file');
+    expect((restored.get('input').element as HTMLInputElement).checked).toBe(false);
+    expect(restored.get('.file-body').isVisible()).toBe(true);
     page.unmount();
   });
 
@@ -352,8 +458,20 @@ describe('the diff view', () => {
         version: acrossTheWire(version),
         selectedAnchor: baseAnchor,
         lineComments: [
-          { diff_version: 7, anchor: baseAnchor, body: 'On Base.', quoted_text: 'context' },
-          { diff_version: 7, anchor: headAnchor, body: 'On Head.', quoted_text: 'context' },
+          {
+            diff_version: 7,
+            anchor: baseAnchor,
+            body: 'On Base.',
+            quoted_text: 'context',
+            display: undefined,
+          },
+          {
+            diff_version: 7,
+            anchor: headAnchor,
+            body: 'On Head.',
+            quoted_text: 'context',
+            display: undefined,
+          },
         ],
       },
       slots: { editor: '<textarea aria-label="Line comment draft">Draft</textarea>' },

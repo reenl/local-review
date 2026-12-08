@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, nextTick, ref } from 'vue';
+import { computed, watch, onMounted, onBeforeUnmount, nextTick, ref } from 'vue';
 import { fetchDiffVersion } from '../api/diffVersion';
-import { openReviewClient } from '../api/reviewClient';
+import { acceptDiffVersion, openReviewClient } from '../api/reviewClient';
 import {
   fetchReviewComments,
   writeLineComment,
   writeGenericComment,
   takeJudgment,
 } from '../api/reviewComments';
+import { displayAnchor, lineCommentHeading } from '../lineCommentDisplay';
+import ReviewCommentView from '../components/ReviewCommentView.vue';
 import DiffVersionView from '../components/DiffVersionView.vue';
-import { JudgmentKind, Side } from '../gen/review.v1';
+import { JudgmentKind } from '../gen/review.v1';
 import type {
   Anchor,
   DiffVersion,
@@ -23,6 +25,17 @@ const failure = ref<string | null>(null);
 const offer = ref<DiffVersionOffer | null>(null);
 const version = ref<DiffVersion | null>(null);
 const captured = ref<LineComment[]>([]);
+const sidebarOpen = ref(false);
+const unplacedLineComments = computed(() =>
+  captured.value.filter(
+    (item) => version.value !== null && displayAnchor(item, version.value.number) === undefined,
+  ),
+);
+watch(unplacedLineComments, (items, previous) => {
+  const location = (item: LineComment): string => JSON.stringify([item.diff_version, item.anchor]);
+  const previousLocations = new Set(previous.map(location));
+  if (items.some((item) => !previousLocations.has(location(item)))) sidebarOpen.value = true;
+});
 const genericComments = ref<GenericComment[]>([]);
 const genericDraft = ref('');
 const reviewCommentCount = computed(() => captured.value.length + genericComments.value.length);
@@ -61,6 +74,28 @@ function connect(): void {
       reconnect = setTimeout(connect, delay);
     }
   });
+}
+
+async function acceptVersion(): Promise<void> {
+  const number = offer.value?.number;
+  if (number === undefined || clientId === undefined || busy.value || finished.value) return;
+  busy.value = true;
+  failure.value = null;
+  try {
+    if (anchor.value !== null && draft.value.trim() !== '') await captureDraft();
+    const accepted = await fetchDiffVersion(number);
+    const saved = await fetchReviewComments(accepted.number);
+    await acceptDiffVersion(clientId, accepted.number);
+    captured.value = saved.line_comments;
+    genericComments.value = saved.generic_comments;
+    version.value = accepted;
+    anchor.value = null;
+    if (offer.value !== null && offer.value.number <= accepted.number) offer.value = null;
+  } catch (error) {
+    failure.value = error instanceof Error ? error.message : String(error);
+  } finally {
+    busy.value = false;
+  }
 }
 
 function selectLine(selected: Anchor): void {
@@ -129,7 +164,7 @@ async function finish(kind: JudgmentKind): Promise<void> {
   try {
     if (anchor.value !== null && draft.value.trim() !== '') await captureDraft();
     await captureGenericDraft();
-    await takeJudgment(kind);
+    await takeJudgment(kind, version.value?.number);
     reviewPopover.value?.hidePopover();
     reviewOpen.value = false;
     judgment.value = kind;
@@ -155,7 +190,7 @@ onMounted(async () => {
     if (unmounted) return;
     clientId = client.id;
     version.value = await fetchDiffVersion(client.accepted_version);
-    const saved = await fetchReviewComments();
+    const saved = await fetchReviewComments(version.value.number);
     captured.value = saved.line_comments;
     genericComments.value = saved.generic_comments;
     connect();
@@ -206,15 +241,24 @@ onBeforeUnmount(() => {
       :disabled="version === null"
     >
       Review <span v-if="reviewCommentCount > 0" class="count">{{ reviewCommentCount }}</span>
-      <span aria-hidden="true">▾</span>
+      <svg
+        class="review-chevron"
+        viewBox="0 0 12 12"
+        fill="none"
+        stroke="currentColor"
+        aria-hidden="true"
+      >
+        <path d="m3 4.5 3 3 3-3" />
+      </svg>
     </button>
   </header>
   <p v-if="version?.base_guess" class="base-guess">Base guessed from {{ version.base_guess }}.</p>
   <p v-if="failure !== null && !reviewOpen" class="failure" role="alert">{{ failure }}</p>
-  <p v-if="offer !== null && !finished" class="offer">
-    A newer Diff version is available: {{ offer.number }}.
-  </p>
-  <div v-if="version !== null" class="workspace">
+  <div
+    v-if="version !== null"
+    class="workspace"
+    :class="{ 'with-review-sidebar': sidebarOpen && reviewCommentCount > 0 }"
+  >
     <div class="diff-panel">
       <DiffVersionView
         :version="version"
@@ -223,11 +267,41 @@ onBeforeUnmount(() => {
         :disabled="finished || busy || anchor !== null"
         @select-line="selectLine"
       >
+        <template #actions>
+          <button
+            v-if="offer !== null && !finished"
+            type="button"
+            class="reload-code"
+            data-action="reload-code"
+            :title="`Load Diff version ${offer.number}`"
+            :disabled="busy"
+            @click="acceptVersion"
+          >
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
+              <path d="M16 8a6 6 0 1 0 0 4M16 3v5h-5" />
+            </svg>
+            Reload code
+          </button>
+        </template>
+        <template #layout-actions>
+          <button
+            v-if="reviewCommentCount > 0"
+            type="button"
+            class="sidebar-toggle secondary"
+            aria-controls="review-sidebar"
+            :aria-expanded="sidebarOpen"
+            :aria-label="sidebarOpen ? 'Hide review sidebar' : 'Show review sidebar'"
+            :title="sidebarOpen ? 'Hide review sidebar' : 'Show review sidebar'"
+            @click="sidebarOpen = !sidebarOpen"
+          >
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
+              <rect x="2" y="3" width="16" height="14" rx="2" />
+              <path d="M13 3v14" />
+            </svg>
+          </button>
+        </template>
         <template #editor>
           <form v-if="anchor !== null" @submit.prevent="saveLineComment">
-            <p class="anchor-position">
-              {{ anchor.side === Side.BASE ? 'Base' : 'Head' }} line {{ anchor.start_line }}
-            </p>
             <label for="line-comment">What needs to change?</label>
             <textarea
               id="line-comment"
@@ -257,6 +331,51 @@ onBeforeUnmount(() => {
         </template>
       </DiffVersionView>
     </div>
+    <aside
+      v-if="reviewCommentCount > 0"
+      v-show="sidebarOpen"
+      id="review-sidebar"
+      class="review-sidebar"
+      aria-label="Review comments"
+    >
+      <div class="sidebar-heading">
+        <h2>
+          Review comments <span class="count">{{ reviewCommentCount }}</span>
+        </h2>
+        <button
+          type="button"
+          class="secondary"
+          aria-label="Close review sidebar"
+          @click="sidebarOpen = false"
+        >
+          ✕
+        </button>
+      </div>
+      <article v-for="(item, index) in captured" :key="index" class="sidebar-line-comment">
+        <p class="anchor-position">
+          {{ item.anchor?.path }}
+        </p>
+        <p
+          v-if="version !== null && displayAnchor(item, version.number) === undefined"
+          class="empty-feedback"
+        >
+          This location is absent from the displayed diff.
+        </p>
+        <ReviewCommentView
+          :heading="lineCommentHeading(item)"
+          :body="item.body"
+          :quote="item.quoted_text"
+          :outdated="item.display?.outdated"
+        />
+      </article>
+      <ReviewCommentView
+        v-for="(item, index) in genericComments"
+        :key="index"
+        class="generic-comment"
+        heading="Generic comment"
+        :body="item.body"
+      />
+    </aside>
   </div>
   <p v-else-if="failure === null" class="loading">Opening your diff…</p>
   <section
@@ -265,9 +384,13 @@ onBeforeUnmount(() => {
     aria-label="Saved Generic comments"
   >
     <h2>Generic comments</h2>
-    <article v-for="(item, index) in genericComments" :key="index" class="generic-comment">
-      <p class="generic-comment-body">{{ item.body }}</p>
-    </article>
+    <ReviewCommentView
+      v-for="(item, index) in genericComments"
+      :key="index"
+      class="generic-comment"
+      heading="Generic comment"
+      :body="item.body"
+    />
   </section>
   <section
     v-if="!finished"
@@ -299,13 +422,27 @@ onBeforeUnmount(() => {
     </p>
     <p v-else-if="captured.length > 0" class="empty-feedback">
       {{ captured.length }} saved {{ captured.length === 1 ? 'Line comment' : 'Line comments' }} in
-      the diff.
+      total.
+      <button
+        v-if="captured.length > 0"
+        type="button"
+        class="secondary"
+        @click="
+          sidebarOpen = true;
+          reviewPopover?.hidePopover();
+        "
+      >
+        View saved Review comments
+      </button>
     </p>
     <div class="generic-comments">
-      <article v-for="(item, index) in genericComments" :key="index" class="generic-comment">
-        <p class="anchor-position">Generic comment · Saved</p>
-        <p class="generic-comment-body">{{ item.body }}</p>
-      </article>
+      <ReviewCommentView
+        v-for="(item, index) in genericComments"
+        :key="index"
+        class="generic-comment"
+        heading="Generic comment"
+        :body="item.body"
+      />
       <form v-if="!finished" @submit.prevent="saveGenericComment">
         <label for="generic-comment">Generic comment</label>
         <textarea
@@ -353,6 +490,58 @@ onBeforeUnmount(() => {
   font-size: 0.9rem;
 }
 
+.review-sidebar {
+  position: sticky;
+  top: calc(var(--header-height) + 1rem);
+  max-height: calc(100dvh - var(--header-height) - 2rem);
+  overflow: auto;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+}
+.sidebar-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.sidebar-heading h2 {
+  font-size: 0.85rem;
+  margin: 0;
+}
+.sidebar-line-comment .anchor-position {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1000px) {
+  .review-sidebar {
+    position: fixed;
+    z-index: 20;
+    top: var(--header-height);
+    right: 0;
+    bottom: 0;
+    width: min(360px, 100%);
+    max-height: none;
+    border-radius: 0;
+    box-shadow: -8px 0 24px #0002;
+  }
+}
+
+.sidebar-line-comment {
+  border-top: 1px solid var(--border);
+  padding-top: 1rem;
+}
+.sidebar-line-comment blockquote {
+  margin: 0.75rem 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 2px solid var(--border);
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
 .generic-comments {
   margin-top: 1.25rem;
 }
@@ -361,8 +550,7 @@ onBeforeUnmount(() => {
   width: 100%;
 }
 .generic-comment {
-  border-top: 1px solid var(--border);
-  padding-top: 1rem;
+  margin-top: 0.75rem;
 }
 .generic-comment-body {
   white-space: pre-wrap;

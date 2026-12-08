@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import ReviewCommentView from './ReviewCommentView.vue';
+import { displayAnchor, lineCommentHeading } from '../lineCommentDisplay';
 import { Side } from '../gen/review.v1';
 import type { Anchor, DiffRow, LineComment } from '../gen/review.v1';
 
@@ -25,9 +27,7 @@ function anchoredHere(anchor: Anchor | undefined | null): boolean {
 }
 
 const captured = computed(() =>
-  props.lineComments.filter(
-    (item) => item.diff_version === props.version && anchoredHere(item.anchor),
-  ),
+  props.lineComments.filter((item) => anchoredHere(displayAnchor(item, props.version))),
 );
 </script>
 
@@ -86,13 +86,15 @@ const captured = computed(() =>
     <span v-if="highlightedLine !== undefined" class="text" v-html="highlightedLine" />
     <span v-else class="text">{{ row.text }}</span>
   </div>
-  <article v-for="(item, index) in captured" :key="index" class="line-comment">
-    <p class="anchor-position">
-      {{ item.anchor?.side === Side.BASE ? 'Base' : 'Head' }} line {{ item.anchor?.start_line }} ·
-      Saved
-    </p>
-    <p class="line-comment-body">{{ item.body }}</p>
-  </article>
+  <ReviewCommentView
+    v-for="(item, index) in captured"
+    :key="index"
+    class="line-comment"
+    :heading="lineCommentHeading(item)"
+    :body="item.body"
+    :outdated="item.display?.outdated"
+    :quote="item.display?.outdated ? item.quoted_text : undefined"
+  />
   <div v-if="anchoredHere(selectedAnchor)" class="inline-editor">
     <slot name="editor" />
   </div>

@@ -1,4 +1,4 @@
-import { OpenReviewClient, ReviewClient } from '../gen/review.v1';
+import { AcceptDiffVersion, OpenReviewClient, ReviewClient } from '../gen/review.v1';
 
 const ACCEPTED_VERSION = 'local-review.accepted-version';
 
@@ -12,11 +12,11 @@ function retainedVersion(): number | undefined {
   }
 }
 
-export async function openReviewClient(): Promise<ReviewClient> {
-  const response = await fetch('/api/review-session/client', {
+async function updateClient(url: string, body: Uint8Array): Promise<ReviewClient> {
+  const response = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/x-protobuf' },
-    body: new Uint8Array(OpenReviewClient.encode({ accepted_version: retainedVersion() }).finish()),
+    body: new Uint8Array(body),
   });
   if (!response.ok) throw new Error(await response.text());
   if (response.headers.get('content-type') !== 'application/x-protobuf') {
@@ -29,4 +29,18 @@ export async function openReviewClient(): Promise<ReviewClient> {
     return client;
   }
   return client;
+}
+
+export async function openReviewClient(): Promise<ReviewClient> {
+  return updateClient(
+    '/api/review-session/client',
+    OpenReviewClient.encode({ accepted_version: retainedVersion() }).finish(),
+  );
+}
+
+export async function acceptDiffVersion(id: string, number: number): Promise<ReviewClient> {
+  return updateClient(
+    `/api/review-session/client/${encodeURIComponent(id)}/diff-version`,
+    AcceptDiffVersion.encode({ number }).finish(),
+  );
 }

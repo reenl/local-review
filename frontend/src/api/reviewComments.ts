@@ -30,8 +30,8 @@ async function answer(url: string, body?: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await response.arrayBuffer());
 }
 
-export async function fetchReviewComments(): Promise<ReviewComments> {
-  return ReviewComments.decode(await answer('/api/review-comment'));
+export async function fetchReviewComments(version: number): Promise<ReviewComments> {
+  return ReviewComments.decode(await answer(`/api/review-comment/${version}`));
 }
 
 export async function writeLineComment(request: WriteLineComment): Promise<LineComment> {
@@ -40,8 +40,8 @@ export async function writeLineComment(request: WriteLineComment): Promise<LineC
   );
 }
 
-export async function takeJudgment(kind: JudgmentKind): Promise<void> {
-  await answer('/api/judgment', Judgment.encode({ kind }).finish());
+export async function takeJudgment(kind: JudgmentKind, diff_version?: number): Promise<void> {
+  await answer('/api/judgment', Judgment.encode({ kind, diff_version }).finish());
 }
 
 export async function writeGenericComment(request: GenericComment): Promise<GenericComment> {

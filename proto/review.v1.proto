@@ -50,6 +50,10 @@ message DiffVersionOffer {
   int32 number = 1;
 }
 
+message AcceptDiffVersion {
+  int32 number = 1;
+}
+
 message OpenReviewClient {
   optional int32 accepted_version = 1;
 }
@@ -77,6 +81,13 @@ message LineComment {
   Anchor anchor = 2;
   string body = 3;
   string quoted_text = 4;
+  LineCommentDisplay display = 5;
+}
+
+message LineCommentDisplay {
+  int32 diff_version = 1;
+  Anchor anchor = 2;
+  bool outdated = 3;
 }
 
 message GenericComment {
@@ -96,4 +107,5 @@ enum JudgmentKind {
 
 message Judgment {
   JudgmentKind kind = 1;
+  optional int32 diff_version = 2;
 }

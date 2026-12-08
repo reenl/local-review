@@ -69,6 +69,7 @@ fn a_generic_comment_needs_no_anchor_and_reaches_the_agent() -> Result<(), Box<d
         .header("content-type", "application/x-protobuf")
         .body(
             Judgment {
+                diff_version: None,
                 kind: JudgmentKind::FixReviewComments.into(),
             }
             .encode_to_vec(),
