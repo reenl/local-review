@@ -72,7 +72,12 @@ describe('the diff view', () => {
       'true',
     );
     expect(page.get('.context-gap').text()).toContain('45 hidden lines');
-    await page.get('.context-expand').trigger('click');
+    expect(page.findAll('.context-gap .context-expand')).toHaveLength(2);
+    expect(page.findAll('.context-side').map((side) => side.attributes('data-side'))).toEqual([
+      'Base',
+      'Head',
+    ]);
+    await page.get('.context-side[data-side="Head"] .context-expand').trigger('click');
     expect(page.get('.context-gap').text()).toContain('25 hidden lines');
     const row = page.get('.row[data-side="Base"][data-old-line="35"]');
     expect(row.get('.text').text()).toBe('context 25');
@@ -85,6 +90,7 @@ describe('the diff view', () => {
     });
     await page.get('[data-layout="unified"]').trigger('click');
     expect(page.get('.row[data-old-line="35"]').attributes('data-new-line')).toBe('45');
+    expect(page.findAll('.context-gap .context-expand')).toHaveLength(1);
     await page.get('.context-expand').trigger('click');
     expect(page.get('.context-gap').text()).toContain('5 hidden lines');
     await page.get('.context-expand').trigger('click');

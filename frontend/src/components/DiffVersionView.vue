@@ -281,6 +281,7 @@ function shown(number: number | undefined): string {
         :id="`file-${index}`"
         :key="file.path"
         class="file"
+        :class="{ 'file-collapsed': collapsedFiles.has(file.path) }"
         :data-file="file.path"
       >
         <header class="file-header">
@@ -312,20 +313,35 @@ function shown(number: number | undefined): string {
         <div :id="`file-body-${index}`" v-show="!collapsedFiles.has(file.path)" class="file-body">
           <p v-if="file.hunks.length === 0" class="no-hunks">No text hunks in this file.</p>
           <template v-for="block in blocks(file)" :key="block.key">
-            <div v-if="block.gap" class="context-gap">
-              <button
-                type="button"
-                class="context-expand"
-                :aria-label="`Expand lines ${block.gap.direction === 'both' ? 'in both directions' : block.gap.direction === 'up' ? 'above' : 'below'} in ${file.path}`"
-                :title="`Show more context · ${block.gap.remaining} hidden lines`"
-                @click="expandContext(file, block.gap.index)"
+            <div
+              v-if="block.gap"
+              class="context-gap"
+              :class="{ 'split-context': layout === 'split' }"
+            >
+              <div
+                v-for="side in layout === 'split' ? ['Base', 'Head'] : ['both Sides']"
+                :key="side"
+                class="context-side"
+                :data-side="side"
               >
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
-                  <path v-if="block.gap.direction !== 'down'" d="M4 3h12M10 9V5M7 8l3-3 3 3" />
-                  <path v-if="block.gap.direction !== 'up'" d="M4 17h12M10 11v4M7 12l3 3 3-3" />
-                </svg>
-              </button>
-              <span>{{ block.gap.remaining }} hidden lines</span>
+                <button
+                  type="button"
+                  class="context-expand"
+                  :aria-label="`Expand lines ${block.gap.direction === 'both' ? 'in both directions' : block.gap.direction === 'up' ? 'above' : 'below'} in ${file.path} (${side})`"
+                  :title="`Show more context · ${block.gap.remaining} hidden lines`"
+                  @click="expandContext(file, block.gap.index)"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <path v-if="block.gap.direction === 'up'" d="M6 4h12M12 19V8M8 12l4-4 4 4" />
+                    <path
+                      v-else-if="block.gap.direction === 'down'"
+                      d="M6 20h12M12 5v11M8 12l4 4 4-4"
+                    />
+                    <path v-else d="M6 3h12M6 21h12M12 6v12M8 10l4-4 4 4M8 14l4 4 4-4" />
+                  </svg>
+                </button>
+                <span>{{ block.gap.remaining }} hidden lines</span>
+              </div>
             </div>
             <div
               v-else
@@ -520,6 +536,9 @@ function shown(number: number | undefined): string {
   background: var(--surface-raised);
   border-bottom: 1px solid var(--border);
 }
+.file-collapsed .file-header {
+  border-bottom: 0;
+}
 .file h2 {
   flex: 1;
   min-width: 0;
@@ -563,24 +582,35 @@ function shown(number: number | undefined): string {
   overflow-x: auto;
 }
 .context-gap {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-height: 1.75rem;
-  gap: 0.75rem;
   color: var(--muted);
   background: var(--surface-raised);
-  border-block: 1px solid var(--border);
   font:
     0.75rem Inter,
     ui-sans-serif,
     system-ui,
     sans-serif;
 }
+.context-gap.split-context {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.context-side {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 0.75rem;
+}
+.context-side + .context-side {
+  border-left: 1px solid var(--border);
+}
 .context-expand {
   display: grid;
   place-items: center;
   align-self: stretch;
   width: 3rem;
+  flex: none;
   min-height: 1.75rem;
   padding: 0;
   border-radius: 0;
