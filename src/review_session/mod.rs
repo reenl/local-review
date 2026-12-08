@@ -78,8 +78,7 @@ impl ReviewSession {
         let merge_base = self
             .versions
             .get(&self.latest)
-            .map(|version| version.merge_base_oid.as_str())
-            .unwrap_or_default();
+            .map_or("", |version| version.merge_base_oid.as_str());
         format!(
             "Diff version {}: Base {} ({}); Head {} ({}); merge base {}",
             self.latest,
