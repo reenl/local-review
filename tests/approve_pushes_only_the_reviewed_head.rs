@@ -23,7 +23,13 @@ fn finish(
         .build()?
         .post(format!("{}/api/judgment", running.origin))
         .header("content-type", "application/x-protobuf")
-        .body(Judgment { kind: kind.into() }.encode_to_vec())
+        .body(
+            Judgment {
+                diff_version: None,
+                kind: kind.into(),
+            }
+            .encode_to_vec(),
+        )
         .send()?;
     assert_eq!(response.status().as_u16(), 200);
     let completed = running.finish()?;

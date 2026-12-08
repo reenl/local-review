@@ -103,7 +103,7 @@ it('captures a Line comment on the selected Side before asking the agent to fix 
   await wrapper.get('.review-toggle').trigger('click');
   await wrapper.get('[data-action="fix-review-comments"]').trigger('click');
   await flushPromises();
-  expect(judgments).toEqual([{ kind: JudgmentKind.FIX_REVIEW_COMMENTS }]);
+  expect(judgments).toEqual([{ kind: JudgmentKind.FIX_REVIEW_COMMENTS, diff_version: 1 }]);
   expect(wrapper.get('[role="status"]').text()).toBe('Review complete');
   expect(wrapper.get('[role="status"]').attributes('title')).toBe('Fix review comments requested');
   expect(wrapper.find('#review-panel').exists()).toBe(false);
@@ -321,7 +321,7 @@ it('approves with no Review comments', async () => {
   await wrapper.get('.review-toggle').trigger('click');
   await wrapper.get('[data-action="approve"]').trigger('click');
   await flushPromises();
-  expect(judgments).toEqual([{ kind: JudgmentKind.APPROVE }]);
+  expect(judgments).toEqual([{ kind: JudgmentKind.APPROVE, diff_version: 1 }]);
   expect(wrapper.get('[role="status"]').text()).toBe('Review complete');
   expect(wrapper.get('[role="status"]').attributes('title')).toBe('Review approved');
   expect(wrapper.find('#review-panel').exists()).toBe(false);

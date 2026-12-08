@@ -39,6 +39,7 @@ fn review_comments_keep_their_anchors_and_refuse_invalid_coordinates() -> TestRe
         .timeout(std::time::Duration::from_secs(10))
         .build()?;
     let judgment = Judgment {
+        diff_version: None,
         kind: JudgmentKind::FixReviewComments.into(),
     };
     assert_eq!(

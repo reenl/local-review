@@ -21,6 +21,7 @@ import { openReviewSocket } from '../reviewSocket';
 
 const failure = ref<string | null>(null);
 const offer = ref<DiffVersionOffer | null>(null);
+const declinedVersion = ref(0);
 const version = ref<DiffVersion | null>(null);
 const captured = ref<LineComment[]>([]);
 const genericComments = ref<GenericComment[]>([]);
@@ -49,7 +50,8 @@ function connect(): void {
   if (finished.value || unmounted) return;
   socket = openReviewSocket((incoming: DiffVersionOffer) => {
     const shown = version.value;
-    if (shown !== null && incoming.number > shown.number) offer.value = incoming;
+    if (shown !== null && incoming.number > Math.max(shown.number, declinedVersion.value))
+      offer.value = incoming;
   }, clientId);
   socket.addEventListener('open', () => {
     reconnectAttempt = 0;
@@ -61,6 +63,29 @@ function connect(): void {
       reconnect = setTimeout(connect, delay);
     }
   });
+}
+
+function declineVersion(): void {
+  declinedVersion.value = offer.value?.number ?? declinedVersion.value;
+  offer.value = null;
+}
+
+async function acceptVersion(): Promise<void> {
+  const number = offer.value?.number;
+  if (number === undefined || busy.value || finished.value) return;
+  busy.value = true;
+  failure.value = null;
+  try {
+    if (anchor.value !== null && draft.value.trim() !== '') await captureDraft();
+    const accepted = await fetchDiffVersion(number);
+    version.value = accepted;
+    anchor.value = null;
+    if (offer.value !== null && offer.value.number <= accepted.number) offer.value = null;
+  } catch (error) {
+    failure.value = error instanceof Error ? error.message : String(error);
+  } finally {
+    busy.value = false;
+  }
 }
 
 function selectLine(selected: Anchor): void {
@@ -129,7 +154,7 @@ async function finish(kind: JudgmentKind): Promise<void> {
   try {
     if (anchor.value !== null && draft.value.trim() !== '') await captureDraft();
     await captureGenericDraft();
-    await takeJudgment(kind);
+    await takeJudgment(kind, version.value?.number);
     reviewPopover.value?.hidePopover();
     reviewOpen.value = false;
     judgment.value = kind;
@@ -213,6 +238,18 @@ onBeforeUnmount(() => {
   <p v-if="failure !== null && !reviewOpen" class="failure" role="alert">{{ failure }}</p>
   <p v-if="offer !== null && !finished" class="offer">
     A newer Diff version is available: {{ offer.number }}.
+    <button type="button" data-action="accept-version" :disabled="busy" @click="acceptVersion">
+      Show Diff version {{ offer.number }}
+    </button>
+    <button
+      type="button"
+      class="secondary"
+      data-action="decline-version"
+      :disabled="busy"
+      @click="declineVersion"
+    >
+      Keep Diff version {{ version?.number }}
+    </button>
   </p>
   <div v-if="version !== null" class="workspace">
     <div class="diff-panel">

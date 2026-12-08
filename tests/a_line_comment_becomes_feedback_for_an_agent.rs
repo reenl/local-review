@@ -41,6 +41,7 @@ fn a_line_comment_becomes_feedback_for_an_agent() -> Result<(), Box<dyn Error>> 
         .header("content-type", "application/x-protobuf")
         .body(
             review::Judgment {
+                diff_version: None,
                 kind: review::JudgmentKind::FixReviewComments.into(),
             }
             .encode_to_vec(),

@@ -68,6 +68,7 @@ fn router(session: Arc<ReviewSession>) -> Router {
 
 async fn wait_for_ending(mut interrupt: tokio::signal::unix::Signal, session: Arc<ReviewSession>) {
     tokio::select! {
+        () = session.poll() => {},
         _ = interrupt.recv() => session.interrupt(),
         () = session.ended() => {},
         () = session.disconnected() => session.interrupt(),
@@ -111,7 +112,7 @@ async fn accept_websocket(
         .on_upgrade(move |socket| async move {
             session.client_connected(&id);
             let missed_pings = tokio::select! {
-                missed = ws::carry(socket, session.offer_of_latest()) => missed,
+                missed = ws::carry(socket, session.offers()) => missed,
                 () = session.ended() => false,
             };
             session.client_disconnected(&id, missed_pings);

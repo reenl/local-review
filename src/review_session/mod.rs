@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::watch;
 
@@ -15,7 +15,6 @@ use crate::diff::DiffError;
 use crate::diff::ReviewPair;
 use crate::diff::diff_version;
 use crate::protocol::DiffVersion;
-use crate::protocol::DiffVersionOffer;
 
 const FIRST_VERSION: i32 = 1;
 pub const LIVENESS_PING_INTERVAL: Duration = Duration::from_secs(5);
@@ -40,12 +39,12 @@ impl VersionSelector {
 }
 
 pub struct ReviewSession {
-    latest: i32,
+    latest: watch::Sender<i32>,
     directory: PathBuf,
     head_branch: Option<String>,
     pair: ReviewPair,
     address: SocketAddr,
-    versions: BTreeMap<i32, DiffVersion>,
+    versions: Mutex<BTreeMap<i32, Arc<DiffVersion>>>,
     feedback: Mutex<Feedback>,
     shutdown: watch::Sender<bool>,
     clients: watch::Sender<ClientPresence>,
@@ -59,14 +58,14 @@ impl ReviewSession {
     ) -> Result<Self, DiffError> {
         let version = diff_version(directory, &pair, FIRST_VERSION)?;
         let mut versions = BTreeMap::new();
-        versions.insert(FIRST_VERSION, version);
+        versions.insert(FIRST_VERSION, Arc::new(version));
         Ok(Self {
-            latest: FIRST_VERSION,
+            latest: watch::channel(FIRST_VERSION).0,
             directory: directory.to_owned(),
             head_branch: crate::diff::head_branch(directory, &pair.head),
             pair,
             address,
-            versions,
+            versions: Mutex::new(versions),
             feedback: Mutex::new(Feedback::default()),
             shutdown: watch::channel(false).0,
             clients: watch::channel(ClientPresence::default()).0,
@@ -78,13 +77,13 @@ impl ReviewSession {
     }
 
     pub fn version_announcement(&self) -> String {
-        let merge_base = self
-            .versions
-            .get(&self.latest)
+        let version = self.diff_version(VersionSelector::Latest);
+        let merge_base = version
+            .as_ref()
             .map_or("", |version| version.merge_base_oid.as_str());
         format!(
             "Diff version {}: Base {} ({}); Head {} ({}); merge base {}",
-            self.latest,
+            *self.latest.borrow(),
             self.pair.base,
             self.pair.base_oid,
             self.pair.head,
@@ -112,17 +111,46 @@ impl ReviewSession {
         format!("http://{}", self.address)
     }
 
-    pub fn offer_of_latest(&self) -> DiffVersionOffer {
-        DiffVersionOffer {
-            number: self.latest,
+    pub fn diff_version(&self, selector: VersionSelector) -> Option<Arc<DiffVersion>> {
+        let versions = self.versions.lock().ok()?;
+        let number = match selector {
+            VersionSelector::Latest => *self.latest.borrow(),
+            VersionSelector::Number(number) => number,
+        };
+        versions.get(&number).cloned()
+    }
+
+    pub fn offers(&self) -> watch::Receiver<i32> {
+        self.latest.subscribe()
+    }
+
+    pub async fn poll(&self) {
+        let mut ticker = tokio::time::interval(Duration::from_secs(1));
+        loop {
+            ticker.tick().await;
+            let _ = self.offer_newer_version();
         }
     }
 
-    pub fn diff_version(&self, selector: VersionSelector) -> Option<&DiffVersion> {
-        match selector {
-            VersionSelector::Latest => self.versions.get(&self.latest),
-            VersionSelector::Number(number) => self.versions.get(&number),
+    fn offer_newer_version(&self) -> Result<(), DiffError> {
+        let mut pair =
+            crate::diff::resolve_pair(&self.directory, &self.pair.head, Some(&self.pair.base))?;
+        pair.base_guess.clone_from(&self.pair.base_guess);
+        let Some(current) = self.diff_version(VersionSelector::Latest) else {
+            return Ok(());
+        };
+        if pair.base_oid == current.base_oid && pair.head_oid == current.head_oid {
+            return Ok(());
         }
+        let Some(number) = current.number.checked_add(1) else {
+            return Ok(());
+        };
+        let version = diff_version(&self.directory, &pair, number)?;
+        if let Ok(mut versions) = self.versions.lock() {
+            versions.insert(number, Arc::new(version));
+            self.latest.send_replace(number);
+        }
+        Ok(())
     }
 }
 
@@ -150,6 +178,7 @@ struct Feedback {
     generic_comments: Vec<GenericComment>,
     outcome: Option<Outcome>,
     connected: bool,
+    judged_version: Option<i32>,
 }
 
 #[derive(Clone, Copy)]
@@ -209,8 +238,7 @@ impl ReviewSession {
         let invalid = || FeedbackError::InvalidLineComment;
         let anchor = request.anchor.as_ref().ok_or_else(invalid)?;
         let version = self
-            .versions
-            .get(&request.diff_version)
+            .diff_version(VersionSelector::Number(request.diff_version))
             .ok_or_else(invalid)?;
         let file = version
             .files
@@ -307,6 +335,11 @@ impl ReviewSession {
         {
             return Err(FeedbackError::NoReviewComments);
         }
+        let number = judgment.diff_version.unwrap_or(FIRST_VERSION);
+        if self.diff_version(VersionSelector::Number(number)).is_none() {
+            return Err(FeedbackError::InvalidJudgment);
+        }
+        feedback.judged_version = Some(number);
         feedback.outcome = Some(outcome);
         self.shutdown.send_replace(true);
         Ok(())
@@ -316,8 +349,11 @@ impl ReviewSession {
         &self,
         accepted_version: Option<i32>,
     ) -> Result<ReviewClient, FeedbackError> {
-        let accepted_version = accepted_version.unwrap_or(self.latest);
-        if !self.versions.contains_key(&accepted_version) {
+        let accepted_version = accepted_version.unwrap_or(*self.latest.borrow());
+        if self
+            .diff_version(VersionSelector::Number(accepted_version))
+            .is_none()
+        {
             return Err(FeedbackError::UnknownVersion);
         }
         let feedback = self
@@ -422,8 +458,9 @@ impl ReviewSession {
             .lock()
             .map_err(|_| FeedbackError::Unavailable)?;
         let version = self
-            .versions
-            .get(&self.latest)
+            .diff_version(VersionSelector::Number(
+                feedback.judged_version.unwrap_or(FIRST_VERSION),
+            ))
             .ok_or(FeedbackError::Unavailable)?;
         let push = if matches!(feedback.outcome, Some(Outcome::Approve)) {
             Some(crate::diff::push_reviewed_head(

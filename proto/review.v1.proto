@@ -96,4 +96,5 @@ enum JudgmentKind {
 
 message Judgment {
   JudgmentKind kind = 1;
+  optional int32 diff_version = 2;
 }

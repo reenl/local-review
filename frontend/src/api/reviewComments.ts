@@ -40,8 +40,8 @@ export async function writeLineComment(request: WriteLineComment): Promise<LineC
   );
 }
 
-export async function takeJudgment(kind: JudgmentKind): Promise<void> {
-  await answer('/api/judgment', Judgment.encode({ kind }).finish());
+export async function takeJudgment(kind: JudgmentKind, diff_version?: number): Promise<void> {
+  await answer('/api/judgment', Judgment.encode({ kind, diff_version }).finish());
 }
 
 export async function writeGenericComment(request: GenericComment): Promise<GenericComment> {

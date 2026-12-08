@@ -141,6 +141,29 @@ describe('the page a Review session opens', () => {
     expect(requested.selectors).toEqual([1]);
   });
 
+  it('a_newer_diff_version_is_offered_never_drawn until this client accepts it', async () => {
+    const first = await mountReviewPage();
+    const firstSocket = lastOpenedSocket();
+    const second = await mountReviewPage();
+    const secondSocket = lastOpenedSocket();
+    const original = first.get('.diff-version').element;
+    firstSocket.push(socketFrame(DiffVersionOffer.encode({ number: 2 }).finish()));
+    secondSocket.push(socketFrame(DiffVersionOffer.encode({ number: 2 }).finish()));
+    await nextTick();
+    expect(first.get('.diff-version').element).toBe(original);
+    expect(requested.selectors).toEqual(['latest', 'latest']);
+    await second.get('[data-action="decline-version"]').trigger('click');
+    expect(second.text()).toContain('notes/version-1.md');
+    expect(second.find('.offer').exists()).toBe(false);
+    await first.get('[data-action="accept-version"]').trigger('click');
+    await vi.waitFor(() => expect(first.text()).toContain('notes/version-2.md'));
+    expect(first.find('.offer').exists()).toBe(false);
+    expect(second.text()).toContain('notes/version-1.md');
+    expect(requested.selectors).toEqual(['latest', 'latest', 2]);
+    first.unmount();
+    second.unmount();
+  });
+
   it('banners nothing when the offer is the Diff version it already shows', async () => {
     const host = await openReviewPage();
 

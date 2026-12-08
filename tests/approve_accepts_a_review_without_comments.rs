@@ -20,6 +20,7 @@ fn approve_accepts_a_review_without_comments_or_a_remote() -> Result<(), Box<dyn
         .header("content-type", "application/x-protobuf")
         .body(
             Judgment {
+                diff_version: None,
                 kind: JudgmentKind::Approve.into(),
             }
             .encode_to_vec(),
