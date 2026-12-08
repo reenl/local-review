@@ -21,12 +21,18 @@ message DiffHunk {
   repeated DiffRow rows = 3;
 }
 
+message DiffContextGap {
+  int32 before_hunk = 1;
+  repeated DiffRow rows = 2;
+}
+
 message DiffFile {
   string path = 1;
   repeated DiffHunk hunks = 2;
   string base_text = 3;
   string head_text = 4;
   optional string old_path = 5;
+  repeated DiffContextGap context_gaps = 6;
 }
 
 message DiffVersion {

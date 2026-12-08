@@ -37,7 +37,15 @@ become **Outdated** against the new version.
   while the file tree and diff stay available. Saved **Generic comment**s remain read-only below
   the diff.
 - The header presents **Base** ← **Head**, matching the direction in which the change would merge.
-  The merge-base explanation is omitted from the page; the diff computation remains ADR-0002's.
+  Each ref name appears above its commit ID, with the arrow centered between the two stacks;
+  the repeated Base/Head labels are omitted from file views. The merge-base explanation is omitted
+  from the page; the diff computation remains ADR-0002's.
+- Split and Unified layout controls are adjacent icon buttons in one group, with accessible labels
+  and an indication of the active layout. File-header controls use centered alignment.
+- Skipped code uses expandable context bars rather than dotted hunk dividers. Above/below controls
+  reveal 20 supplied rows; an internal gap reveals 10 from each end. Gaps smaller than five rows
+  expand automatically, and the divider disappears when no gap remains. Expansion is local to the
+  tab and survives layout switches. All row coordinates still come from Rust (ADR-0006).
 - Each file has an independent collapse control and a “Reviewed” checkbox. Checking it collapses
   the file; unchecking it reopens the file. Reopening a file through its header or the file tree
   preserves the checkmark. Collapse and check state remain local to the open tab, survive layout

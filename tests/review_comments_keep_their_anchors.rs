@@ -60,7 +60,7 @@ fn review_comments_keep_their_anchors_and_refuse_invalid_coordinates() -> TestRe
     for (side, start, end, version, path, body) in [
         (Side::Base, 0, 1, 1, repository::PLAN_PATH, "text"),
         (Side::Base, 17, 16, 1, repository::PLAN_PATH, "text"),
-        (Side::Base, 1, 1, 1, repository::PLAN_PATH, "text"),
+        (Side::Base, 19, 19, 1, repository::PLAN_PATH, "text"),
         (Side::Head, 17, 99, 1, repository::PLAN_PATH, "text"),
         (Side::Unspecified, 17, 17, 1, repository::PLAN_PATH, "text"),
         (Side::Base, 17, 17, 2, repository::PLAN_PATH, "text"),

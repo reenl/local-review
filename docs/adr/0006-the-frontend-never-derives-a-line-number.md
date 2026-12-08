@@ -1,7 +1,9 @@
 # The frontend never derives a line number
 
 Rust computes the diff and every line number, and sends the frontend a protobuf payload: files, hunks,
-`old_line`/`new_line` per row, **Side**, and both file texts for on-demand context expansion. Vue
+`old_line`/`new_line` per row, **Side**, and both file texts for syntax highlighting and quotation.
+Skipped context is also supplied as numbered rows grouped before each hunk and after the last hunk.
+Vue reveals those rows on demand; it never reconstructs their coordinates from the file texts. Vue
 renders. It does not parse a patch, and it does not diff two texts.
 
 Line numbers are the identity of an **Anchor**. If the browser derived them independently, the server

@@ -26,6 +26,7 @@ vi.mock('../src/api/diffVersion', () => {
             rows: [{ old_line: 1, new_line: 1, side: Side.HEAD, text: `line ${number}` }],
           },
         ],
+        context_gaps: [],
         base_text: '',
         head_text: '',
       },
@@ -65,8 +66,8 @@ describe('the page a Review session opens', () => {
     const host = await openReviewPage();
     expect(requested.selectors).toEqual(['latest']);
     expect(host.textContent).toContain('line 1');
-    expect(host.textContent).toContain('Base main');
-    expect(host.textContent).toContain('Head feature');
+    expect(host.querySelector('[aria-label="Base"] .ref-name')?.textContent).toBe('main');
+    expect(host.querySelector('[aria-label="Head"] .ref-name')?.textContent).toBe('feature');
     expect(host.textContent).not.toContain('Merge-base diff:');
     expect(host.querySelector('.review-pair [aria-hidden]')?.textContent).toBe('←');
     expect(host.textContent).toContain('Base guessed from main fallback.');
@@ -92,15 +93,20 @@ describe('the page a Review session opens', () => {
 
   it('keeps Base and Head in the header and preserves the file tree when it is hidden', async () => {
     const page = await mountReviewPage();
-    expect(page.get('.topbar .review-pair').text()).toContain('Base main test-base-');
-    expect(page.get('.topbar .review-pair').text()).toContain('Head feature test-head-');
+    expect(page.get('.review-ref[aria-label="Base"] .ref-name').text()).toBe('main');
+    expect(page.get('.review-ref[aria-label="Base"] code').text()).toBe('test-base-');
+    expect(page.get('.review-ref[aria-label="Head"] .ref-name').text()).toBe('feature');
+    expect(page.get('.review-ref[aria-label="Head"] code').text()).toBe('test-head-');
     expect(page.find('.workspace .review-pair').exists()).toBe(false);
     expect(page.find('.topbar .tree-toggle').exists()).toBe(false);
     expect(page.find('.file-content .tree-toggle').exists()).toBe(true);
     expect(page.text()).not.toContain('Changes from the merge base to Head.');
-    expect(page.get('.tree-toggle').element.nextElementSibling?.getAttribute('data-layout')).toBe(
-      'split',
-    );
+    expect(
+      page
+        .get('.tree-toggle')
+        .element.nextElementSibling?.querySelector('button')
+        ?.getAttribute('data-layout'),
+    ).toBe('split');
     const code = page.get('.file-content').element;
     const tree = page.get('#file-tree').element;
     await page.get('.file-filter input').setValue('version-1');

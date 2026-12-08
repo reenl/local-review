@@ -24,6 +24,7 @@ const version = {
   files: [
     {
       path: 'src/plan.rs',
+      context_gaps: [],
       base_text: 'old\n',
       head_text: '    new\n',
       hunks: [

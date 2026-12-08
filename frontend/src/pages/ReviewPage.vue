@@ -162,15 +162,15 @@ onBeforeUnmount(() => {
   <header class="topbar">
     <h1>Local Review</h1>
     <div v-if="version !== null" class="review-pair">
-      <span
-        >Base {{ version.base_ref }}
-        <code :title="version.base_oid">{{ version.base_oid.slice(0, 10) }}</code></span
-      >
-      <span aria-hidden="true">←</span>
-      <span
-        >Head {{ version.head_ref }}
-        <code :title="version.head_oid">{{ version.head_oid.slice(0, 10) }}</code></span
-      >
+      <span class="review-ref" aria-label="Base">
+        <span class="ref-name" :title="version.base_ref">{{ version.base_ref }}</span>
+        <code :title="version.base_oid">{{ version.base_oid.slice(0, 10) }}</code>
+      </span>
+      <span class="review-direction" aria-hidden="true">←</span>
+      <span class="review-ref" aria-label="Head">
+        <span class="ref-name" :title="version.head_ref">{{ version.head_ref }}</span>
+        <code :title="version.head_oid">{{ version.head_oid.slice(0, 10) }}</code>
+      </span>
       <span class="version-number">Diff version {{ version.number }}</span>
     </div>
     <span

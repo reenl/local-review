@@ -26,6 +26,7 @@ const workedExample = {
           ],
         },
       ],
+      context_gaps: [],
       base_text: '# Planning\n- write the diff slice\n- review it\n',
       head_text: '# Planning\n- write the diff slice and the fixture\n- review it\n',
     },
@@ -42,6 +43,7 @@ const workedExample = {
           ],
         },
       ],
+      context_gaps: [],
       base_text: '',
       head_text: 'pub fn message() -> String {\n    String::new()\n}\n',
     },
@@ -53,6 +55,62 @@ function acrossTheWire(version: typeof workedExample) {
 }
 
 describe('the diff view', () => {
+  it('expands skipped context using the coordinates supplied by Rust in either layout', async () => {
+    const version = acrossTheWire(workedExample);
+    const file = version.files[0];
+    if (!file) throw new Error('Expected a file');
+    const context = Array.from({ length: 45 }, (_, index) => ({
+      old_line: index + 10,
+      new_line: index + 20,
+      side: Side.HEAD,
+      text: `context ${index}`,
+    }));
+    file.context_gaps = [{ before_hunk: 0, rows: context }];
+    const page = mount(DiffVersionView, { props: { version }, attachTo: document.body });
+    expect(page.find('.split-heading').exists()).toBe(false);
+    expect(page.get('.layout-group [aria-label="Side by side"]').attributes('aria-pressed')).toBe(
+      'true',
+    );
+    expect(page.get('.context-gap').text()).toContain('45 hidden lines');
+    await page.get('.context-expand').trigger('click');
+    expect(page.get('.context-gap').text()).toContain('25 hidden lines');
+    const row = page.get('.row[data-side="Base"][data-old-line="35"]');
+    expect(row.get('.text').text()).toBe('context 25');
+    await row.get('.line-number').trigger('click');
+    expect(page.emitted('selectLine')?.[0]?.[0]).toEqual({
+      path: file.path,
+      side: Side.BASE,
+      start_line: 35,
+      end_line: 35,
+    });
+    await page.get('[data-layout="unified"]').trigger('click');
+    expect(page.get('.row[data-old-line="35"]').attributes('data-new-line')).toBe('45');
+    await page.get('.context-expand').trigger('click');
+    expect(page.get('.context-gap').text()).toContain('5 hidden lines');
+    await page.get('.context-expand').trigger('click');
+    expect(page.find('.context-gap').exists()).toBe(false);
+    expect(page.get('.row[data-old-line="10"]').get('.text').text()).toBe('context 0');
+    page.unmount();
+  });
+
+  it('opens short skipped gaps without a separator', () => {
+    const version = acrossTheWire(workedExample);
+    const file = version.files[0];
+    if (!file) throw new Error('Expected a file');
+    file.context_gaps = [
+      {
+        before_hunk: 1,
+        rows: [{ old_line: 30, new_line: 40, side: Side.HEAD, text: 'trailing context' }],
+      },
+    ];
+    const page = mount(DiffVersionView, { props: { version } });
+    expect(page.find('.context-gap').exists()).toBe(false);
+    expect(page.get('.row[data-side="Head"][data-new-line="40"]').get('.text').text()).toBe(
+      'trailing context',
+    );
+    page.unmount();
+  });
+
   it('collapses reviewed files independently and keeps the checkmark when reopened', async () => {
     const page = mount(DiffVersionView, {
       props: { version: acrossTheWire(workedExample) },
@@ -176,6 +234,7 @@ describe('the diff view', () => {
       files: [
         {
           path: 'example.rs',
+          context_gaps: [],
           base_text: source,
           head_text: source,
           hunks: [
@@ -228,6 +287,7 @@ describe('the diff view', () => {
       files: [
         {
           path: 'changed.rs',
+          context_gaps: [],
           base_text: '',
           head_text: '',
           hunks: [
@@ -268,6 +328,7 @@ describe('the diff view', () => {
       files: [
         {
           path: 'changed.rs',
+          context_gaps: [],
           base_text: '',
           head_text: '',
           hunks: [
@@ -350,6 +411,7 @@ describe('the diff view', () => {
       files: [first, second].map((path) => ({
         path,
         hunks: [],
+        context_gaps: [],
         base_text: '',
         head_text: '',
       })),
