@@ -323,11 +323,7 @@ onBeforeUnmount(() => {
       >
         Approve
       </button>
-      <p class="approval-effect">
-        Approve attempts to push the reviewed Head to origin. No force push.
-      </p>
       <p v-if="hasDraft">Written drafts will be saved when you finish.</p>
-      <p v-else>Finish this Review session and ask your agent to revise Head.</p>
     </div>
   </section>
 </template>
