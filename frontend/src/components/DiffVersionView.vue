@@ -540,6 +540,7 @@ function shown(number: number | undefined): string {
   overflow-wrap: anywhere;
 }
 .reviewed-file {
+  margin: 0;
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
