@@ -4,6 +4,7 @@ mod http;
 mod ws;
 
 pub use generated::Anchor;
+pub use generated::DiffContextGap;
 pub use generated::DiffFile;
 pub use generated::DiffHunk;
 pub use generated::DiffRow;

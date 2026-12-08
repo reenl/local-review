@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import FileTree from './FileTree.vue';
 import DiffLine from './DiffLine.vue';
 import { highlightSource } from '../highlightSource';
 import { Side } from '../gen/review.v1';
-import type { Anchor, DiffRow, DiffVersion, LineComment } from '../gen/review.v1';
+import type { Anchor, DiffFile, DiffRow, DiffVersion, LineComment } from '../gen/review.v1';
 
 const props = withDefaults(
   defineProps<{
@@ -18,6 +18,34 @@ const props = withDefaults(
 const emit = defineEmits<{ selectLine: [anchor: Anchor] }>();
 const selectedPath = ref<string | null>(null);
 const treeCollapsed = ref(false);
+const reviewedFiles = ref(new Set<string>());
+const collapsedFiles = ref(new Set<string>());
+const expandedContext = ref(new Map<string, { before: number; after: number }>());
+
+watch(
+  () => props.version.number,
+  () => {
+    reviewedFiles.value.clear();
+    collapsedFiles.value.clear();
+    expandedContext.value.clear();
+  },
+);
+
+function toggleFile(path: string): void {
+  if (collapsedFiles.value.has(path)) collapsedFiles.value.delete(path);
+  else collapsedFiles.value.add(path);
+}
+
+function markReviewed(path: string, event: Event): void {
+  const input = event.currentTarget as HTMLInputElement;
+  if (input.checked) {
+    reviewedFiles.value.add(path);
+    collapsedFiles.value.add(path);
+  } else {
+    reviewedFiles.value.delete(path);
+    collapsedFiles.value.delete(path);
+  }
+}
 
 const layout = ref<'split' | 'unified'>('split');
 const selectionSide = ref<'Base' | 'Head' | null>(null);
@@ -27,6 +55,70 @@ const highlighted = computed(() =>
     head: highlightSource(file.path, file.head_text),
   })),
 );
+
+type DiffBlock = {
+  key: string;
+  rows: DiffRow[];
+  old_start: number;
+  new_start: number;
+  gap?: { index: number; remaining: number; direction: 'up' | 'down' | 'both' };
+};
+
+function contextKey(file: DiffFile, index: number): string {
+  return JSON.stringify([file.path, index]);
+}
+
+function expandContext(file: DiffFile, index: number): void {
+  const key = contextKey(file, index);
+  const current = expandedContext.value.get(key) ?? { before: 0, after: 0 };
+  expandedContext.value.set(key, {
+    before: current.before + (index === 0 ? 0 : index === file.hunks.length ? 20 : 10),
+    after: current.after + (index === file.hunks.length ? 0 : index === 0 ? 20 : 10),
+  });
+}
+
+function blocks(file: DiffFile): DiffBlock[] {
+  const result: DiffBlock[] = [];
+  function appendRows(key: string, rows: DiffRow[], oldStart?: number, newStart?: number): void {
+    if (rows.length === 0) return;
+    result.push({
+      key,
+      rows,
+      old_start: oldStart ?? rows[0]?.old_line ?? 0,
+      new_start: newStart ?? rows[0]?.new_line ?? 0,
+    });
+  }
+  for (let index = 0; index <= file.hunks.length; index++) {
+    const context = file.context_gaps.find((gap) => gap.before_hunk === index);
+    if (context !== undefined) {
+      const expanded = expandedContext.value.get(contextKey(file, index)) ?? {
+        before: 0,
+        after: 0,
+      };
+      const remaining = context.rows.length - expanded.before - expanded.after;
+      if (remaining < 5) appendRows(`context-${index}`, context.rows);
+      else {
+        appendRows(`context-before-${index}`, context.rows.slice(0, expanded.before));
+        result.push({
+          key: `gap-${index}`,
+          rows: [],
+          old_start: 0,
+          new_start: 0,
+          gap: {
+            index,
+            remaining,
+            direction: index === 0 ? 'up' : index === file.hunks.length ? 'down' : 'both',
+          },
+        });
+        if (expanded.after > 0)
+          appendRows(`context-after-${index}`, context.rows.slice(-expanded.after));
+      }
+    }
+    const hunk = file.hunks[index];
+    if (hunk !== undefined) appendRows(`hunk-${index}`, hunk.rows, hunk.old_start, hunk.new_start);
+  }
+  return result;
+}
 
 function highlightedLine(index: number, row: DiffRow, side: Side = row.side): string | undefined {
   const source = highlighted.value[index];
@@ -111,6 +203,7 @@ function splitRows(rows: DiffRow[]): SplitRow[] {
 
 function navigateFile(index: number): void {
   selectedPath.value = props.version.files[index]?.path ?? null;
+  if (selectedPath.value !== null) collapsedFiles.value.delete(selectedPath.value);
   document.getElementById(`file-${index}`)?.scrollIntoView({ block: 'start' });
 }
 
@@ -152,90 +245,156 @@ function shown(number: number | undefined): string {
           </svg>
         </button>
 
-        <button
-          type="button"
-          class="secondary"
-          data-layout="split"
-          :aria-pressed="layout === 'split'"
-          @click="layout = 'split'"
-        >
-          Side by side
-        </button>
-        <button
-          type="button"
-          class="secondary"
-          data-layout="unified"
-          :aria-pressed="layout === 'unified'"
-          @click="layout = 'unified'"
-        >
-          Unified
-        </button>
+        <div class="layout-group" role="group" aria-label="Diff layout">
+          <button
+            type="button"
+            class="layout-icon"
+            data-layout="split"
+            aria-label="Side by side"
+            title="Side by side"
+            :aria-pressed="layout === 'split'"
+            @click="layout = 'split'"
+          >
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
+              <rect x="2" y="3" width="16" height="14" rx="2" />
+              <path d="M10 3v14M5 7h2M5 10h2M13 7h2M13 10h2" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="layout-icon"
+            data-layout="unified"
+            aria-label="Unified"
+            title="Unified"
+            :aria-pressed="layout === 'unified'"
+            @click="layout = 'unified'"
+          >
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
+              <rect x="2" y="3" width="16" height="14" rx="2" />
+              <path d="M6 7h8M6 10h8M6 13h8" />
+            </svg>
+          </button>
+        </div>
       </div>
       <section
         v-for="(file, index) in version.files"
         :id="`file-${index}`"
         :key="file.path"
         class="file"
+        :class="{ 'file-collapsed': collapsedFiles.has(file.path) }"
         :data-file="file.path"
       >
-        <h2>
-          <span v-if="file.old_path">{{ file.old_path }} → </span>{{ file.path }}
-        </h2>
-        <div v-if="layout === 'split' && file.hunks.length > 0" class="split-heading">
-          <span>Base</span><span>Head</span>
-        </div>
-        <p v-if="file.hunks.length === 0" class="no-hunks">No text hunks in this file.</p>
-        <div
-          v-for="(hunk, hunkIndex) in file.hunks"
-          :key="hunkIndex"
-          class="hunk"
-          :data-file="file.path"
-          :data-old-start="shown(hunk.old_start)"
-          :data-new-start="shown(hunk.new_start)"
-        >
-          <template v-if="layout === 'split'">
+        <header class="file-header">
+          <h2>
+            <button
+              type="button"
+              class="file-toggle"
+              :aria-expanded="!collapsedFiles.has(file.path)"
+              :aria-controls="`file-body-${index}`"
+              :aria-label="`${collapsedFiles.has(file.path) ? 'Expand' : 'Collapse'} ${file.path}`"
+              @click="toggleFile(file.path)"
+            >
+              <span aria-hidden="true">{{ collapsedFiles.has(file.path) ? '▸' : '▾' }}</span>
+              <span
+                ><span v-if="file.old_path">{{ file.old_path }} → </span>{{ file.path }}</span
+              >
+            </button>
+          </h2>
+          <label class="reviewed-file">
+            <input
+              type="checkbox"
+              :checked="reviewedFiles.has(file.path)"
+              :aria-label="`Mark ${file.path} as reviewed`"
+              @change="markReviewed(file.path, $event)"
+            />
+            Reviewed
+          </label>
+        </header>
+        <div :id="`file-body-${index}`" v-show="!collapsedFiles.has(file.path)" class="file-body">
+          <p v-if="file.hunks.length === 0" class="no-hunks">No text hunks in this file.</p>
+          <template v-for="block in blocks(file)" :key="block.key">
             <div
-              v-for="(pair, pairIndex) in splitRows(hunk.rows)"
-              :key="pairIndex"
-              class="split-pair"
+              v-if="block.gap"
+              class="context-gap"
+              :class="{ 'split-context': layout === 'split' }"
             >
               <div
-                v-for="(row, sideIndex) in [pair.base, pair.head]"
-                :key="sideIndex"
-                class="split-cell"
+                v-for="side in layout === 'split' ? ['Base', 'Head'] : ['both Sides']"
+                :key="side"
+                class="context-side"
+                :data-side="side"
               >
+                <button
+                  type="button"
+                  class="context-expand"
+                  :aria-label="`Expand lines ${block.gap.direction === 'both' ? 'in both directions' : block.gap.direction === 'up' ? 'above' : 'below'} in ${file.path} (${side})`"
+                  :title="`Show more context · ${block.gap.remaining} hidden lines`"
+                  @click="expandContext(file, block.gap.index)"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <path v-if="block.gap.direction === 'up'" d="M6 4h12M12 19V8M8 12l4-4 4 4" />
+                    <path
+                      v-else-if="block.gap.direction === 'down'"
+                      d="M6 20h12M12 5v11M8 12l4 4 4-4"
+                    />
+                    <path v-else d="M6 3h12M6 21h12M12 6v12M8 10l4-4 4 4M8 14l4 4 4-4" />
+                  </svg>
+                </button>
+                <span>{{ block.gap.remaining }} hidden lines</span>
+              </div>
+            </div>
+            <div
+              v-else
+              class="hunk"
+              :data-file="file.path"
+              :data-old-start="shown(block.old_start)"
+              :data-new-start="shown(block.new_start)"
+            >
+              <template v-if="layout === 'split'">
+                <div
+                  v-for="(pair, pairIndex) in splitRows(block.rows)"
+                  :key="pairIndex"
+                  class="split-pair"
+                >
+                  <div
+                    v-for="(row, sideIndex) in [pair.base, pair.head]"
+                    :key="sideIndex"
+                    class="split-cell"
+                  >
+                    <DiffLine
+                      v-if="row !== undefined"
+                      :row="row"
+                      :highlighted-line="
+                        highlightedLine(index, row, sideIndex === 0 ? Side.BASE : Side.HEAD)
+                      "
+                      :path="file.path"
+                      :version="version.number"
+                      :side="sideIndex === 0 ? Side.BASE : Side.HEAD"
+                      :disabled="disabled"
+                      :line-comments="lineComments"
+                      :selected-anchor="selectedAnchor"
+                      @select-line="emit('selectLine', $event)"
+                      ><template #editor><slot name="editor" /></template
+                    ></DiffLine>
+                  </div>
+                </div>
+              </template>
+              <template v-else>
                 <DiffLine
-                  v-if="row !== undefined"
+                  v-for="(row, rowIndex) in block.rows"
+                  :key="rowIndex"
                   :row="row"
-                  :highlighted-line="
-                    highlightedLine(index, row, sideIndex === 0 ? Side.BASE : Side.HEAD)
-                  "
+                  :highlighted-line="highlightedLine(index, row)"
                   :path="file.path"
                   :version="version.number"
-                  :side="sideIndex === 0 ? Side.BASE : Side.HEAD"
                   :disabled="disabled"
                   :line-comments="lineComments"
                   :selected-anchor="selectedAnchor"
                   @select-line="emit('selectLine', $event)"
                   ><template #editor><slot name="editor" /></template
                 ></DiffLine>
-              </div>
+              </template>
             </div>
-          </template>
-          <template v-else>
-            <DiffLine
-              v-for="(row, rowIndex) in hunk.rows"
-              :key="rowIndex"
-              :row="row"
-              :highlighted-line="highlightedLine(index, row)"
-              :path="file.path"
-              :version="version.number"
-              :disabled="disabled"
-              :line-comments="lineComments"
-              :selected-anchor="selectedAnchor"
-              @select-line="emit('selectLine', $event)"
-              ><template #editor><slot name="editor" /></template
-            ></DiffLine>
           </template>
         </div>
       </section>
@@ -287,43 +446,59 @@ function shown(number: number | undefined): string {
 .diff-layout {
   margin-bottom: 0.75rem;
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
   gap: 0.35rem;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
 }
-.diff-layout button {
-  font: inherit;
-  padding: 0.4rem 0.6rem;
-}
-.diff-layout .tree-toggle {
+.diff-layout .tree-toggle,
+.layout-icon {
   display: grid;
   place-items: center;
-  margin-right: auto;
-  padding: 0.4rem;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
 }
-.tree-toggle svg {
+.diff-layout .tree-toggle {
+  margin-right: auto;
+}
+.diff-layout svg,
+.context-expand svg {
   width: 1.15rem;
   height: 1.15rem;
   stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
-.diff-layout button[aria-pressed='true'] {
+.layout-group {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.layout-icon {
+  border-radius: 0;
+  color: var(--muted);
+  background: transparent;
+}
+.layout-icon + .layout-icon {
+  border-left: 1px solid var(--border);
+}
+.layout-icon[aria-pressed='true'] {
+  color: var(--accent);
   background: var(--accent-soft);
-  border-color: var(--accent);
 }
-.split-heading,
+.layout-icon:focus-visible {
+  outline-offset: -3px;
+}
 .split-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.split-heading {
-  color: var(--muted);
-  border-bottom: 1px solid var(--border);
-  font-size: 0.7rem;
-}
-.split-heading span {
-  padding: 0.5rem 1rem;
-}
-.split-heading span + span,
 .split-cell + .split-cell {
+  border-left: 1px solid var(--border);
+}
+.split-cell {
   border-left: 1px solid var(--border);
 }
 .split-cell {
@@ -355,20 +530,92 @@ function shown(number: number | undefined): string {
   overflow: hidden;
   scroll-margin-top: calc(var(--header-height) + 1rem);
 }
-.file h2 {
-  font-size: 0.8rem;
+.file-header {
+  display: flex;
+  align-items: center;
   background: var(--surface-raised);
-  margin: 0;
-  padding: 0.9rem 1rem;
   border-bottom: 1px solid var(--border);
+}
+.file-collapsed .file-header {
+  border-bottom: 0;
+}
+.file h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.8rem;
+  margin: 0;
+}
+.file-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.9rem 1rem;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
   overflow-wrap: anywhere;
+}
+.reviewed-file {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  align-self: stretch;
+  padding: 0 1rem;
+  color: var(--muted);
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.75rem;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.reviewed-file input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--accent);
 }
 .hunk {
   overflow-x: auto;
-  padding: 0.5rem 0;
 }
-.hunk + .hunk {
-  border-top: 1px dashed var(--border);
+.context-gap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 1.75rem;
+  color: var(--muted);
+  background: var(--surface-raised);
+  font:
+    0.75rem Inter,
+    ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+.context-gap.split-context {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.context-side {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 0.75rem;
+}
+.context-side + .context-side {
+  border-left: 1px solid var(--border);
+}
+.context-expand {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  width: 3rem;
+  flex: none;
+  min-height: 1.75rem;
+  padding: 0;
+  border-radius: 0;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .row {
   display: grid;

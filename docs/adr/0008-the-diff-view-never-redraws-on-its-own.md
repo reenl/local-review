@@ -17,9 +17,10 @@ become **Outdated** against the new version.
 - Closing a tab does not end a session; other connected tabs keep it live, and the client reconnects
   instantly. Only three missed pings with no client connected ends it, as **Interrupted**.
 - **Approve** and **Fix review comments** end the **Review session** while leaving its displayed
-  **Diff version** open. File navigation and scroll position stay in place; saved **Review comment**s
-  remain visible and become read-only. The review controls become a compact **Outcome** confirmation
-  within the existing page, so the reviewer can keep inspecting the code after taking a **Judgment**.
+  **Diff version** open. File navigation and scroll position stay in place; saved **Line comment**s
+  remain visible and become read-only. The popover closes, and the **Review** button becomes a
+  noninteractive “Review complete” label with the same height and line height. Its title identifies
+  the **Judgment**, so the reviewer can keep inspecting the code without an open completion popover.
 - This finished view lives only in the open tab. The CLI writes the review output and exits normally;
   the page stops reconnecting, and refreshing it after exit is not supported. Keeping the view open
   does not keep the **Review session** active or allow its **Judgment** to change.
@@ -32,8 +33,23 @@ become **Outdated** against the new version.
   in a popover anchored below the button, keeping the code interactive. Escape or an outside click
   dismisses it while preserving drafts. Changed files appear in a
   collapsible folder tree on the left. Filtering that tree narrows navigation without hiding code,
-  and selecting a file scrolls it below the header. After a **Judgment**, the popover shows the
-  **Outcome** and saved **Review comment**s while the file tree and diff stay available.
+  and selecting a file scrolls it below the header. After a **Judgment**, the popover is removed
+  while the file tree and diff stay available. Saved **Generic comment**s remain read-only below
+  the diff.
+- The header presents **Base** ← **Head**, matching the direction in which the change would merge.
+  Each ref name appears above its commit ID, with the arrow centered between the two stacks;
+  the repeated Base/Head labels are omitted from file views. The merge-base explanation is omitted
+  from the page; the diff computation remains ADR-0002's.
+- Split and Unified layout controls are adjacent icon buttons in one group, with accessible labels
+  and an indication of the active layout. File-header controls use centered alignment.
+- Skipped code uses expandable context bars rather than dotted hunk dividers. Above/below controls
+  reveal 20 supplied rows; an internal gap reveals 10 from each end. Gaps smaller than five rows
+  expand automatically, and the divider disappears when no gap remains. Expansion is local to the
+  tab and survives layout switches. All row coordinates still come from Rust (ADR-0006).
+- Each file has an independent collapse control and a “Reviewed” checkbox. Checking it collapses
+  the file; unchecking it reopens the file. Reopening a file through its header or the file tree
+  preserves the checkmark. Collapse and check state remain local to the open tab, survive layout
+  changes and clear when a different **Diff version** is displayed.
 - The diff starts side by side: **Base** on the left, **Head** on the right, with a Unified option.
   Alignment groups changed rows between context rows without deriving or changing their line
   numbers. Both layouts use the same **Anchor**s and show each saved **Line comment** on its **Side**.

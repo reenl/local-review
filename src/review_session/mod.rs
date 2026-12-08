@@ -220,6 +220,7 @@ impl ReviewSession {
                 file.hunks
                     .iter()
                     .flat_map(|hunk| &hunk.rows)
+                    .chain(file.context_gaps.iter().flat_map(|gap| &gap.rows))
                     .any(|row| match side {
                         Side::Base => row.old_line == Some(line),
                         Side::Head => row.new_line == Some(line),

@@ -1,3 +1,4 @@
+mod context;
 mod git;
 
 use std::path::Path;
@@ -79,7 +80,9 @@ pub fn diff_version(
 }
 
 fn diff_file(change: git::ChangedFile) -> DiffFile {
+    let context_gaps = context::gaps(&change);
     DiffFile {
+        context_gaps,
         path: change.path,
         old_path: change.renamed_from,
         hunks: change.hunks.into_iter().map(diff_hunk).collect(),
