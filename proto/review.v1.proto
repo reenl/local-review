@@ -50,6 +50,10 @@ message DiffVersionOffer {
   int32 number = 1;
 }
 
+message AcceptDiffVersion {
+  int32 number = 1;
+}
+
 message OpenReviewClient {
   optional int32 accepted_version = 1;
 }

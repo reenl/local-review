@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, watch, onMounted, onBeforeUnmount, nextTick, ref } from 'vue';
 import { fetchDiffVersion } from '../api/diffVersion';
-import { openReviewClient } from '../api/reviewClient';
+import { acceptDiffVersion, openReviewClient } from '../api/reviewClient';
 import {
   fetchReviewComments,
   writeLineComment,
@@ -78,13 +78,14 @@ function connect(): void {
 
 async function acceptVersion(): Promise<void> {
   const number = offer.value?.number;
-  if (number === undefined || busy.value || finished.value) return;
+  if (number === undefined || clientId === undefined || busy.value || finished.value) return;
   busy.value = true;
   failure.value = null;
   try {
     if (anchor.value !== null && draft.value.trim() !== '') await captureDraft();
     const accepted = await fetchDiffVersion(number);
     const saved = await fetchReviewComments(accepted.number);
+    await acceptDiffVersion(clientId, accepted.number);
     captured.value = saved.line_comments;
     genericComments.value = saved.generic_comments;
     version.value = accepted;

@@ -207,6 +207,10 @@ pub enum FeedbackError {
     InvalidJudgment,
     #[error("the requested Diff version is not held by this Review session")]
     UnknownVersion,
+    #[error("the Review client does not exist")]
+    UnknownClient,
+    #[error("the Review client cannot return to an earlier Diff version")]
+    EarlierVersion,
     #[error("the requested Diff version does not exist")]
     InvalidDiffVersion,
 }
@@ -405,6 +409,42 @@ impl ReviewSession {
         Ok(ReviewClient {
             id,
             accepted_version,
+        })
+    }
+
+    pub fn accept_diff_version(
+        &self,
+        id: &str,
+        number: i32,
+    ) -> Result<ReviewClient, FeedbackError> {
+        if self.diff_version(VersionSelector::Number(number)).is_none() {
+            return Err(FeedbackError::UnknownVersion);
+        }
+        let feedback = self
+            .feedback
+            .lock()
+            .map_err(|_| FeedbackError::Unavailable)?;
+        if feedback.outcome.is_some() {
+            return Err(FeedbackError::Ended);
+        }
+        let mut failure = FeedbackError::UnknownClient;
+        let accepted = self.clients.send_if_modified(|presence| {
+            let Some(client) = presence.records.get_mut(id) else {
+                return false;
+            };
+            if number < client.accepted_version {
+                failure = FeedbackError::EarlierVersion;
+                return false;
+            }
+            client.accepted_version = number;
+            true
+        });
+        if !accepted {
+            return Err(failure);
+        }
+        Ok(ReviewClient {
+            id: id.to_owned(),
+            accepted_version: number,
         })
     }
 

@@ -16,12 +16,43 @@ use std::error::Error;
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message as Frame;
 
+fn open_client(origin: &str) -> Result<review::ReviewClient, Box<dyn Error>> {
+    let response = reqwest::blocking::Client::new()
+        .post(format!("{origin}/api/review-session/client"))
+        .header("content-type", "application/x-protobuf")
+        .body(
+            review::OpenReviewClient {
+                accepted_version: Some(1),
+            }
+            .encode_to_vec(),
+        )
+        .send()?
+        .error_for_status()?;
+    Ok(review::ReviewClient::decode(response.bytes()?)?)
+}
+
+fn accept(
+    origin: &str,
+    id: &str,
+    number: i32,
+) -> Result<reqwest::blocking::Response, reqwest::Error> {
+    reqwest::blocking::Client::new()
+        .post(format!(
+            "{origin}/api/review-session/client/{id}/diff-version"
+        ))
+        .header("content-type", "application/x-protobuf")
+        .body(review::AcceptDiffVersion { number }.encode_to_vec())
+        .send()
+}
+
 #[test]
 fn a_newer_diff_version_is_offered_never_drawn() -> Result<(), Box<dyn Error>> {
     let temporary = tempfile::tempdir()?;
     let repository = repository::review_repository(temporary.path())?;
     let review = feedback::start(temporary.path())?;
     let displayed = diff_version::fetch_diff_version(&review.origin, "1")?;
+    let first = open_client(&review.origin)?;
+    let second = open_client(&review.origin)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
@@ -59,6 +90,19 @@ fn a_newer_diff_version_is_offered_never_drawn() -> Result<(), Box<dyn Error>> {
     assert_ne!(accepted.head_oid, displayed.head_oid);
     assert_eq!(accepted.base_ref, displayed.base_ref);
     assert_eq!(accepted.head_ref, displayed.head_ref);
+    let response = accept(&review.origin, &first.id, 2)?;
+    assert_eq!(response.status().as_u16(), 200);
+    assert_eq!(
+        review::ReviewClient::decode(response.bytes()?)?,
+        review::ReviewClient {
+            id: first.id.clone(),
+            accepted_version: 2
+        }
+    );
+    assert_eq!(accept(&review.origin, &first.id, 1)?.status().as_u16(), 400);
+    let response = accept(&review.origin, &second.id, 1)?;
+    assert_eq!(response.status().as_u16(), 200);
+    assert_eq!(review::ReviewClient::decode(response.bytes()?)?, second);
     let response = reqwest::blocking::Client::new()
         .post(format!("{}/api/judgment", review.origin))
         .header("content-type", "application/x-protobuf")

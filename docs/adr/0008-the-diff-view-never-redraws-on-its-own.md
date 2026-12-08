@@ -37,6 +37,9 @@ become **Outdated** against the new version.
   `sessionStorage`; without a retained version it starts at the latest version. Separate pages have
   separate records even when the browser copies tab storage. Saved **Review comment**s belong to
   the session and are fetched again on reload; unsaved drafts remain in the open page only.
+  Reload code records the newly accepted version on that same client and in tab storage before
+  replacing its displayed code. Acceptance only moves forward, leaves other clients unchanged,
+  and keeps the existing display and offer available if the request fails.
 - Liveness pings are sent every five seconds. Only a pong matching the most recent ping answers it;
   other socket traffic does not. Three consecutive missed replies drop that socket. If another
   client is connected the session continues. A clean disconnect of the last client leaves three

@@ -57,6 +57,10 @@ fn router(session: Arc<ReviewSession>) -> Router {
         .route("/api/ws", get(accept_websocket))
         .route("/api/review-session/client", post(open_review_client))
         .route(
+            "/api/review-session/client/{id}/diff-version",
+            post(accept_diff_version),
+        )
+        .route(
             "/api/review-comment",
             get(fetch_review_comments).post(write_line_comment),
         )
@@ -160,7 +164,7 @@ fn action_is_ours(headers: &HeaderMap, session: &ReviewSession) -> bool {
 fn feedback_error(error: &FeedbackError) -> Response {
     let status = match error {
         FeedbackError::Ended => StatusCode::CONFLICT,
-        FeedbackError::InvalidDiffVersion => StatusCode::NOT_FOUND,
+        FeedbackError::InvalidDiffVersion | FeedbackError::UnknownClient => StatusCode::NOT_FOUND,
         FeedbackError::Unavailable => StatusCode::INTERNAL_SERVER_ERROR,
         _ => StatusCode::BAD_REQUEST,
     };
@@ -234,6 +238,24 @@ async fn write_generic_comment(
     };
     match session.write_generic_comment(&request) {
         Ok(captured) => protobuf_body(&captured.encode_to_vec()),
+        Err(error) => feedback_error(&error),
+    }
+}
+
+async fn accept_diff_version(
+    Path(id): Path<String>,
+    State(session): State<Arc<ReviewSession>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if !action_is_ours(&headers, &session) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Ok(request) = crate::protocol::AcceptDiffVersion::decode(body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    match session.accept_diff_version(&id, request.number) {
+        Ok(client) => protobuf_body(&client.encode_to_vec()),
         Err(error) => feedback_error(&error),
     }
 }

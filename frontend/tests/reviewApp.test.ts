@@ -9,6 +9,7 @@ const requested = vi.hoisted(() => ({ selectors: [] as VersionSelector[] }));
 
 vi.mock('../src/api/reviewClient', () => ({
   openReviewClient: async () => ({ id: 'tab-1', accepted_version: 1 }),
+  acceptDiffVersion: async (id: string, number: number) => ({ id, accepted_version: number }),
 }));
 
 vi.mock('../src/api/diffVersion', () => {
@@ -154,14 +155,14 @@ describe('the page a Review session opens', () => {
     secondSocket.push(socketFrame(DiffVersionOffer.encode({ number: 2 }).finish()));
     await nextTick();
     expect(first.get('.diff-version').element).toBe(original);
-    expect(requested.selectors).toEqual(['latest', 'latest']);
+    expect(requested.selectors).toEqual([1, 1]);
     expect(second.get('[data-action="reload-code"]').text()).toContain('Reload code');
     await first.get('[data-action="reload-code"]').trigger('click');
     await vi.waitFor(() => expect(first.text()).toContain('notes/version-2.md'));
     expect(first.find('[data-action="reload-code"]').exists()).toBe(false);
     expect(second.text()).toContain('notes/version-1.md');
     expect(second.find('[data-action="reload-code"]').exists()).toBe(true);
-    expect(requested.selectors).toEqual(['latest', 'latest', 2]);
+    expect(requested.selectors).toEqual([1, 1, 2]);
     first.unmount();
     second.unmount();
   });
