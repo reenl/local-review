@@ -15,6 +15,9 @@ import { FakeSocket } from './fakeSocket';
 
 const version = {
   number: 1,
+  base_ref: 'main',
+  head_ref: 'feature',
+  base_guess: undefined,
   base_oid: 'base',
   head_oid: 'head',
   merge_base_oid: 'merge',

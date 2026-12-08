@@ -278,3 +278,10 @@ textarea:focus {
     grid-row: 1;
   }
 }
+
+.diff-rule {
+  margin: 0;
+  padding: 0.5rem 1rem 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}

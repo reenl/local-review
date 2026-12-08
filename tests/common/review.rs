@@ -49,9 +49,19 @@ pub fn start(
     cwd: &Path,
     path: Option<&str>,
 ) -> Result<(ReviewProcess, Vec<String>), Box<dyn std::error::Error>> {
+    start_with_environment(args, cwd, path, &[])
+}
+
+pub fn start_with_environment(
+    args: &[&str],
+    cwd: &Path,
+    path: Option<&str>,
+    environment: &[(&str, &str)],
+) -> Result<(ReviewProcess, Vec<String>), Box<dyn std::error::Error>> {
     let mut command = Command::new(env!("CARGO_BIN_EXE_review"));
     command
         .args(args)
+        .envs(environment.iter().copied())
         .current_dir(cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

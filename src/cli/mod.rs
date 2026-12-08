@@ -2,19 +2,19 @@ use std::process::ExitCode;
 use std::process::Stdio;
 use std::sync::Arc;
 
+use crate::diff::resolve_pair;
 use crate::output::ErrorWriter;
 use crate::output::OutputWriter;
 use crate::protocol;
-use crate::review_session::ReviewPair;
 use crate::review_session::ReviewSession;
 
-const USAGE: &str = "usage: review [HEAD [BASE]] [--no-open]";
+const USAGE: &str = "usage: review [HEAD [BASE]] [--head HEAD] [--base BASE] [--no-open]";
 const HEAD_WHEN_UNNAMED: &str = "HEAD";
-const BASE_PLACEHOLDER_UNTIL_ISSUE_21: &str = "main";
 
 struct Invocation {
     open_browser: bool,
-    pair: ReviewPair,
+    head: String,
+    base: Option<String>,
 }
 
 enum Parsed {
@@ -33,12 +33,12 @@ pub fn run(
             errors.write_error_line(USAGE);
             ExitCode::FAILURE
         }
-        Parsed::Run(invocation) => open_review_session(invocation, output, errors),
+        Parsed::Run(invocation) => open_review_session(&invocation, output, errors),
     }
 }
 
 fn open_review_session(
-    invocation: Invocation,
+    invocation: &Invocation,
     output: &mut dyn OutputWriter,
     errors: &mut dyn ErrorWriter,
 ) -> ExitCode {
@@ -46,11 +46,18 @@ fn open_review_session(
         errors.write_error_line("review could not find the directory it was run from");
         return ExitCode::FAILURE;
     };
+    let pair = match resolve_pair(&directory, &invocation.head, invocation.base.as_deref()) {
+        Ok(pair) => pair,
+        Err(error) => {
+            errors.write_error_line(&error.to_string());
+            return ExitCode::FAILURE;
+        }
+    };
     let Ok((listener, address)) = protocol::bind() else {
         errors.write_error_line("review could not open a port on 127.0.0.1");
         return ExitCode::FAILURE;
     };
-    let session = match ReviewSession::start(&directory, invocation.pair, address) {
+    let session = match ReviewSession::start(&directory, pair, address) {
         Ok(session) => Arc::new(session),
         Err(error) => {
             errors.write_error_line(&error.to_string());
@@ -61,6 +68,13 @@ fn open_review_session(
     let announce = |session: &ReviewSession| {
         let origin = session.review_origin();
         output.write_line(&session.announcement());
+        output.write_line(&session.version_announcement());
+        if let Some(notice) = session.resolution_notice() {
+            output.write_line(&notice);
+        }
+        if session.detached_head() {
+            output.write_line("Head is detached; reviewing its commit without a local branch");
+        }
         output.write_line(&format!("Review open at {origin}"));
         if open_browser {
             ask_the_desktop_to_open(&origin);
@@ -97,10 +111,34 @@ fn ask_the_desktop_to_open(url: &str) {
 fn parse(args: &[String]) -> Parsed {
     let mut open_browser = true;
     let mut positional: Vec<String> = Vec::new();
-    for argument in args {
+    let mut head = None;
+    let mut base = None;
+    let mut arguments = args.iter();
+    let mut positional_only = false;
+    while let Some(argument) = arguments.next() {
         match argument.as_str() {
-            "--no-open" => open_browser = false,
-            value if value.starts_with('-') && value.len() > 1 => {
+            "--" if !positional_only => positional_only = true,
+            "--no-open" if !positional_only => open_browser = false,
+            "--head" | "--base" if !positional_only => {
+                let slot = if argument == "--head" {
+                    &mut head
+                } else {
+                    &mut base
+                };
+                if slot.is_some() {
+                    return Parsed::Refused(format!("review received {argument} more than once"));
+                }
+                let Some(value) = arguments
+                    .next()
+                    .filter(|value| !value.is_empty() && !value.starts_with('-'))
+                else {
+                    return Parsed::Refused(format!(
+                        "review needs a ref or commit after {argument}"
+                    ));
+                };
+                *slot = Some(value.clone());
+            }
+            value if !positional_only && value.starts_with('-') && value.len() > 1 => {
                 return Parsed::Refused(format!("review does not understand {value}"));
             }
             value => positional.push(value.to_owned()),
@@ -110,15 +148,25 @@ fn parse(args: &[String]) -> Parsed {
         return Parsed::Refused("review takes at most two arguments: HEAD then BASE".to_owned());
     }
     let mut positional_arguments = positional.into_iter();
+    if let Some(value) = positional_arguments.next() {
+        if head.is_some() {
+            return Parsed::Refused(
+                "review received Head both positionally and through --head".to_owned(),
+            );
+        }
+        head = Some(value);
+    }
+    if let Some(value) = positional_arguments.next() {
+        if base.is_some() {
+            return Parsed::Refused(
+                "review received Base both positionally and through --base".to_owned(),
+            );
+        }
+        base = Some(value);
+    }
     Parsed::Run(Invocation {
         open_browser,
-        pair: ReviewPair {
-            head: positional_arguments
-                .next()
-                .unwrap_or_else(|| HEAD_WHEN_UNNAMED.to_owned()),
-            base: positional_arguments
-                .next()
-                .unwrap_or_else(|| BASE_PLACEHOLDER_UNTIL_ISSUE_21.to_owned()),
-        },
+        head: head.unwrap_or_else(|| HEAD_WHEN_UNNAMED.to_owned()),
+        base,
     })
 }

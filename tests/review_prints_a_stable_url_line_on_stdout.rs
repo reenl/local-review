@@ -24,7 +24,7 @@ fn review_prints_a_stable_url_line_on_stdout() -> TestResult {
 
     assert_eq!(
         startup.len(),
-        1,
+        3,
         "review printed {startup:?} before its URL"
     );
     let announcement = startup

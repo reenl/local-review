@@ -11,7 +11,7 @@ use git2::ObjectType;
 use git2::Oid;
 use git2::Repository;
 
-use crate::diff::{DiffError, PushError, PushReport};
+use crate::diff::{DiffError, PushError, PushReport, ReviewPair};
 
 #[derive(Clone, Copy)]
 pub enum RowKind {
@@ -50,9 +50,92 @@ pub struct ChangedFile {
 }
 
 pub fn open(directory: &Path) -> Result<Repository, DiffError> {
-    Repository::discover(directory).map_err(|_| DiffError::NoRepository {
+    Repository::open_ext(
+        directory,
+        git2::RepositoryOpenFlags::FROM_ENV,
+        &[] as &[&Path],
+    )
+    .map_err(|_| DiffError::NoRepository {
         directory: directory.display().to_string(),
     })
+}
+
+pub fn resolve_pair(
+    directory: &Path,
+    head: &str,
+    base: Option<&str>,
+) -> Result<ReviewPair, DiffError> {
+    let repository = open(directory)?;
+    if repository.is_empty().map_err(|error| diff_failed(&error))? {
+        return Err(DiffError::NoCommits);
+    }
+    let head_oid = commit_of(&repository, head)?;
+    let detached = head == "HEAD"
+        && repository
+            .head_detached()
+            .map_err(|error| diff_failed(&error))?;
+    let head = if head == "HEAD" && !detached {
+        repository
+            .head()
+            .ok()
+            .and_then(|reference| reference.shorthand().ok().map(str::to_owned))
+            .unwrap_or_else(|| head.to_owned())
+    } else {
+        head.to_owned()
+    };
+    let (base, base_oid, base_guess) = match base {
+        Some(base) => (base.to_owned(), commit_of(&repository, base)?, None),
+        None => default_base(&repository)?,
+    };
+    Ok(ReviewPair {
+        base,
+        head,
+        base_oid: base_oid.to_string(),
+        head_oid: head_oid.to_string(),
+        base_guess,
+        detached,
+    })
+}
+
+fn default_base(repository: &Repository) -> Result<(String, Oid, Option<String>), DiffError> {
+    if let Ok(reference) = repository.find_reference("refs/remotes/origin/HEAD")
+        && reference.symbolic_target().ok().flatten().is_some()
+        && let Ok(resolved) = reference.resolve()
+        && let Ok(commit) = resolved.peel_to_commit()
+        && let Ok(name) = resolved.shorthand()
+    {
+        return Ok((
+            name.to_owned(),
+            commit.id(),
+            Some("refs/remotes/origin/HEAD".to_owned()),
+        ));
+    }
+    let configuration = repository
+        .config()
+        .map_err(|error| DiffError::Configuration {
+            reason: error.message().to_owned(),
+        })?;
+    let configured = match configuration.get_string("init.defaultBranch") {
+        Ok(name) => Some(name),
+        Err(error) if error.code() == ErrorCode::NotFound => None,
+        Err(error) => {
+            return Err(DiffError::Configuration {
+                reason: error.message().to_owned(),
+            });
+        }
+    };
+    let candidates = configured
+        .iter()
+        .map(|name| (name.as_str(), "init.defaultBranch"))
+        .chain([("main", "main fallback"), ("master", "master fallback")]);
+    for (name, source) in candidates {
+        if let Ok(reference) = repository.find_reference(&format!("refs/heads/{name}"))
+            && let Ok(commit) = reference.peel_to_commit()
+        {
+            return Ok((name.to_owned(), commit.id(), Some(source.to_owned())));
+        }
+    }
+    Err(DiffError::NoBase)
 }
 
 pub fn commit_of(repository: &Repository, reference: &str) -> Result<Oid, DiffError> {
@@ -260,8 +343,7 @@ pub fn push_reviewed_head(
     branch: Option<&str>,
     reviewed: &str,
 ) -> Result<PushReport, PushError> {
-    let repository =
-        Repository::discover(directory).map_err(|_| PushError::RepositoryUnavailable)?;
+    let repository = open(directory).map_err(|_| PushError::RepositoryUnavailable)?;
     let origin = repository.find_remote("origin").map_err(|error| {
         if error.code() == ErrorCode::NotFound {
             PushError::NoRemote

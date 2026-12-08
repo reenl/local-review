@@ -122,3 +122,65 @@ fn the_review_refuses_a_directory_that_is_not_a_repository() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn a_repository_without_commits_gets_a_plain_message() -> TestResult {
+    let temporary = tempfile::tempdir()?;
+    git2::Repository::init(temporary.path())?;
+    let ending = run_until_it_ends(&["--no-open"], temporary.path())?;
+    assert!(!ending.status.success());
+    assert_eq!(ending.stdout, Vec::<String>::new());
+    assert_eq!(
+        ending.stderr.first().map(String::as_str),
+        Some("review found no commits in this repository; create a commit before reviewing")
+    );
+    Ok(())
+}
+
+#[test]
+fn an_unresolved_base_asks_for_an_explicit_base() -> TestResult {
+    let temporary = tempfile::tempdir()?;
+    let repo = repository::review_repository(temporary.path())?;
+    repo.config()?
+        .set_str("init.defaultBranch", "missing-default")?;
+    repo.find_branch("main", git2::BranchType::Local)?
+        .delete()?;
+    let ending = run_until_it_ends(&["--no-open"], temporary.path())?;
+    assert!(!ending.status.success());
+    assert_eq!(ending.stdout, Vec::<String>::new());
+    assert_eq!(
+        ending.stderr.first().map(String::as_str),
+        Some("review could not resolve Base; name it with review HEAD BASE or --base BASE")
+    );
+    Ok(())
+}
+
+#[test]
+fn missing_or_conflicting_named_refs_are_refused_before_starting_a_session() -> TestResult {
+    let temporary = tempfile::tempdir()?;
+    for (args, message) in [
+        (vec!["--head"], "review needs a ref or commit after --head"),
+        (
+            vec!["--base", "--no-open"],
+            "review needs a ref or commit after --base",
+        ),
+        (
+            vec!["--head", "feature", "--head", "other"],
+            "review received --head more than once",
+        ),
+        (
+            vec!["feature", "--head", "other"],
+            "review received Head both positionally and through --head",
+        ),
+        (
+            vec!["feature", "main", "--base", "other"],
+            "review received Base both positionally and through --base",
+        ),
+    ] {
+        let ending = run_until_it_ends(&args, temporary.path())?;
+        assert!(!ending.status.success());
+        assert_eq!(ending.stdout, Vec::<String>::new());
+        assert_eq!(ending.stderr.first().map(String::as_str), Some(message));
+    }
+    Ok(())
+}

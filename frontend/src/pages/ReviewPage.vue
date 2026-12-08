@@ -161,11 +161,13 @@ onBeforeUnmount(() => {
     <h1>Local Review</h1>
     <div v-if="version !== null" class="review-pair">
       <span
-        >Base <code :title="version.base_oid">{{ version.base_oid.slice(0, 10) }}</code></span
+        >Base {{ version.base_ref }}
+        <code :title="version.base_oid">{{ version.base_oid.slice(0, 10) }}</code></span
       >
       <span aria-hidden="true">→</span>
       <span
-        >Head <code :title="version.head_oid">{{ version.head_oid.slice(0, 10) }}</code></span
+        >Head {{ version.head_ref }}
+        <code :title="version.head_oid">{{ version.head_oid.slice(0, 10) }}</code></span
       >
       <span class="version-number">Diff version {{ version.number }}</span>
     </div>
@@ -182,6 +184,10 @@ onBeforeUnmount(() => {
       <span aria-hidden="true">▾</span>
     </button>
   </header>
+  <p v-if="version !== null" class="diff-rule">
+    Merge-base diff: changes from the common ancestor of Base and Head to Head.
+    <span v-if="version.base_guess">Base guessed from {{ version.base_guess }}.</span>
+  </p>
   <p v-if="failure !== null && !reviewOpen" class="failure" role="alert">{{ failure }}</p>
   <p v-if="offer !== null && !finished" class="offer">
     A newer Diff version is available: {{ offer.number }}.

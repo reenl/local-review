@@ -10,6 +10,9 @@ const requested = vi.hoisted(() => ({ selectors: [] as VersionSelector[] }));
 vi.mock('../src/api/diffVersion', () => {
   const versionAt = (number: number): DiffVersion => ({
     number,
+    base_ref: 'main',
+    head_ref: 'feature',
+    base_guess: 'main fallback',
     base_oid: 'test-base-oid',
     head_oid: 'test-head-oid',
     merge_base_oid: 'test-merge-base-oid',
@@ -62,6 +65,10 @@ describe('the page a Review session opens', () => {
     const host = await openReviewPage();
     expect(requested.selectors).toEqual(['latest']);
     expect(host.textContent).toContain('line 1');
+    expect(host.textContent).toContain('Base main');
+    expect(host.textContent).toContain('Head feature');
+    expect(host.textContent).toContain('Merge-base diff: changes from the common ancestor');
+    expect(host.textContent).toContain('Base guessed from main fallback.');
   });
 
   it('opens review controls from the header and keeps a draft when the popover closes', async () => {
@@ -84,8 +91,8 @@ describe('the page a Review session opens', () => {
 
   it('keeps Base and Head in the header and preserves the file tree when it is hidden', async () => {
     const page = await mountReviewPage();
-    expect(page.get('.topbar .review-pair').text()).toContain('Base test-base-');
-    expect(page.get('.topbar .review-pair').text()).toContain('Head test-head-');
+    expect(page.get('.topbar .review-pair').text()).toContain('Base main test-base-');
+    expect(page.get('.topbar .review-pair').text()).toContain('Head feature test-head-');
     expect(page.find('.workspace .review-pair').exists()).toBe(false);
     expect(page.find('.topbar .tree-toggle').exists()).toBe(false);
     expect(page.find('.file-content .tree-toggle').exists()).toBe(true);
