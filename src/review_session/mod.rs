@@ -207,6 +207,8 @@ pub enum FeedbackError {
     InvalidJudgment,
     #[error("the requested Diff version is not held by this Review session")]
     UnknownVersion,
+    #[error("the requested Diff version does not exist")]
+    InvalidDiffVersion,
 }
 
 pub struct Conclusion {
@@ -280,6 +282,7 @@ impl ReviewSession {
             anchor: request.anchor,
             body: request.body.trim().to_owned(),
             quoted_text: selected.concat(),
+            display: None,
         })
     }
 
@@ -314,6 +317,30 @@ impl ReviewSession {
             line_comments: feedback.line_comments.clone(),
             generic_comments: feedback.generic_comments.clone(),
         })
+    }
+
+    pub fn review_comments_at(&self, number: i32) -> Result<ReviewComments, FeedbackError> {
+        if self.diff_version(VersionSelector::Number(number)).is_none() {
+            return Err(FeedbackError::InvalidDiffVersion);
+        }
+        let mut captured = self.review_comments()?;
+        for item in &mut captured.line_comments {
+            let current = self
+                .capture_line_comment(WriteLineComment {
+                    diff_version: number,
+                    anchor: item.anchor.clone(),
+                    body: item.body.clone(),
+                })
+                .ok();
+            item.display = Some(crate::protocol::LineCommentDisplay {
+                diff_version: number,
+                anchor: current.as_ref().and_then(|current| current.anchor.clone()),
+                outdated: current
+                    .as_ref()
+                    .is_none_or(|current| current.quoted_text != item.quoted_text),
+            });
+        }
+        Ok(captured)
     }
 
     pub fn judge(&self, judgment: Judgment) -> Result<(), FeedbackError> {

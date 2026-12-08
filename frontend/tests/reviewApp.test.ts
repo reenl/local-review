@@ -177,6 +177,7 @@ describe('the page a Review session opens', () => {
               diff_version: 1,
               anchor: { path: 'notes/version-1.md', side: Side.HEAD, start_line: 1, end_line: 1 },
               quoted_text: 'line 1',
+              display: undefined,
               body: 'Keep this behavior.',
             },
           ],
@@ -190,11 +191,16 @@ describe('the page a Review session opens', () => {
     await page.get('[data-action="reload-code"]').trigger('click');
     await vi.waitFor(() => expect(page.text()).toContain('notes/version-2.md'));
     expect(page.text()).toContain('Keep this behavior.');
-    const saved = page.get('[aria-label="Line comments on earlier Diff versions"]');
+    const saved = page.get('[aria-label="Review comments"]');
     expect(saved.text()).toContain('notes/version-1.md');
     expect(saved.text()).toContain('Head line 1');
     expect(saved.text()).toContain('Diff version 1');
     expect(saved.get('blockquote').text()).toBe('line 1');
+    await page.get('[aria-label="Hide review sidebar"]').trigger('click');
+    expect(saved.attributes('style')).toContain('display: none');
+    await page.get('[aria-label="Show review sidebar"]').trigger('click');
+    expect(saved.isVisible()).toBe(true);
+    expect(saved.text()).toContain('Keep this behavior.');
     expect(page.get('.review-toggle .count').text()).toBe('1');
     page.unmount();
   });

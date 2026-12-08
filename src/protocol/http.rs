@@ -61,6 +61,10 @@ fn router(session: Arc<ReviewSession>) -> Router {
             get(fetch_review_comments).post(write_line_comment),
         )
         .route("/api/generic-comment", post(write_generic_comment))
+        .route(
+            "/api/review-comment/{selector}",
+            get(fetch_displayed_review_comments),
+        )
         .route("/api/judgment", post(take_judgment))
         .fallback(assets::respond)
         .with_state(session)
@@ -156,6 +160,7 @@ fn action_is_ours(headers: &HeaderMap, session: &ReviewSession) -> bool {
 fn feedback_error(error: &FeedbackError) -> Response {
     let status = match error {
         FeedbackError::Ended => StatusCode::CONFLICT,
+        FeedbackError::InvalidDiffVersion => StatusCode::NOT_FOUND,
         FeedbackError::Unavailable => StatusCode::INTERNAL_SERVER_ERROR,
         _ => StatusCode::BAD_REQUEST,
     };
@@ -164,6 +169,19 @@ fn feedback_error(error: &FeedbackError) -> Response {
 
 async fn fetch_review_comments(State(session): State<Arc<ReviewSession>>) -> Response {
     match session.review_comments() {
+        Ok(captured) => protobuf_body(&captured.encode_to_vec()),
+        Err(error) => feedback_error(&error),
+    }
+}
+
+async fn fetch_displayed_review_comments(
+    Path(selector): Path<String>,
+    State(session): State<Arc<ReviewSession>>,
+) -> Response {
+    let Some(VersionSelector::Number(number)) = VersionSelector::parse(&selector) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match session.review_comments_at(number) {
         Ok(captured) => protobuf_body(&captured.encode_to_vec()),
         Err(error) => feedback_error(&error),
     }

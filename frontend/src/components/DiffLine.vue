@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { displayAnchor } from '../lineCommentDisplay';
 import { Side } from '../gen/review.v1';
 import type { Anchor, DiffRow, LineComment } from '../gen/review.v1';
 
@@ -25,9 +26,7 @@ function anchoredHere(anchor: Anchor | undefined | null): boolean {
 }
 
 const captured = computed(() =>
-  props.lineComments.filter(
-    (item) => item.diff_version === props.version && anchoredHere(item.anchor),
-  ),
+  props.lineComments.filter((item) => anchoredHere(displayAnchor(item, props.version))),
 );
 </script>
 
@@ -89,8 +88,13 @@ const captured = computed(() =>
   <article v-for="(item, index) in captured" :key="index" class="line-comment">
     <p class="anchor-position">
       {{ item.anchor?.side === Side.BASE ? 'Base' : 'Head' }} line {{ item.anchor?.start_line }} ·
-      Saved
+      Diff version {{ item.diff_version }} ·
+      <span v-if="item.display?.outdated" class="outdated-label">Outdated</span>
+      <span v-else>Saved</span>
     </p>
+    <blockquote v-if="item.display?.outdated" class="quoted-code">
+      {{ item.quoted_text }}
+    </blockquote>
     <p class="line-comment-body">{{ item.body }}</p>
   </article>
   <div v-if="anchoredHere(selectedAnchor)" class="inline-editor">

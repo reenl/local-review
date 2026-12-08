@@ -30,8 +30,8 @@ async function answer(url: string, body?: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await response.arrayBuffer());
 }
 
-export async function fetchReviewComments(): Promise<ReviewComments> {
-  return ReviewComments.decode(await answer('/api/review-comment'));
+export async function fetchReviewComments(version: number): Promise<ReviewComments> {
+  return ReviewComments.decode(await answer(`/api/review-comment/${version}`));
 }
 
 export async function writeLineComment(request: WriteLineComment): Promise<LineComment> {

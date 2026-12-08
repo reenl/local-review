@@ -99,6 +99,34 @@ describe('the diff view', () => {
     page.unmount();
   });
 
+  it('renders an Outdated Line comment inline at the supplied display Anchor', async () => {
+    const anchor = { path: 'notes/planning.md', side: Side.HEAD, start_line: 2, end_line: 2 };
+    const page = mount(DiffVersionView, {
+      props: {
+        version: { ...acrossTheWire(workedExample), number: 8 },
+        lineComments: [
+          {
+            diff_version: 7,
+            anchor,
+            quoted_text: '- write the diff slice',
+            body: 'Keep this behavior.',
+            display: { diff_version: 8, anchor, outdated: true },
+          },
+        ],
+      },
+    });
+    const saved = page.get('.line-comment');
+    expect(saved.text()).toContain('Outdated');
+    expect(saved.text()).toContain('Diff version 7');
+    expect(saved.get('blockquote').text()).toBe('- write the diff slice');
+    expect(saved.element.previousElementSibling?.getAttribute('data-new-line')).toBe('2');
+    expect(saved.element.previousElementSibling?.getAttribute('data-side')).toBe('Head');
+    await page.get('[data-layout="unified"]').trigger('click');
+    expect(page.findAll('.line-comment')).toHaveLength(1);
+    expect(page.get('.line-comment').text()).toContain('Keep this behavior.');
+    page.unmount();
+  });
+
   it('opens short skipped gaps without a separator', () => {
     const version = acrossTheWire(workedExample);
     const file = version.files[0];
@@ -352,8 +380,20 @@ describe('the diff view', () => {
         version: acrossTheWire(version),
         selectedAnchor: baseAnchor,
         lineComments: [
-          { diff_version: 7, anchor: baseAnchor, body: 'On Base.', quoted_text: 'context' },
-          { diff_version: 7, anchor: headAnchor, body: 'On Head.', quoted_text: 'context' },
+          {
+            diff_version: 7,
+            anchor: baseAnchor,
+            body: 'On Base.',
+            quoted_text: 'context',
+            display: undefined,
+          },
+          {
+            diff_version: 7,
+            anchor: headAnchor,
+            body: 'On Head.',
+            quoted_text: 'context',
+            display: undefined,
+          },
         ],
       },
       slots: { editor: '<textarea aria-label="Line comment draft">Draft</textarea>' },

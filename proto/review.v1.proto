@@ -77,6 +77,13 @@ message LineComment {
   Anchor anchor = 2;
   string body = 3;
   string quoted_text = 4;
+  LineCommentDisplay display = 5;
+}
+
+message LineCommentDisplay {
+  int32 diff_version = 1;
+  Anchor anchor = 2;
+  bool outdated = 3;
 }
 
 message GenericComment {

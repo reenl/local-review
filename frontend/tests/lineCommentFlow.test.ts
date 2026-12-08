@@ -62,7 +62,11 @@ it('captures a Line comment on the selected Side before asking the agent to fix 
       else if (url === '/api/review-comment' && init?.method === 'POST') {
         const request = WriteLineComment.decode(new Uint8Array(init.body as Uint8Array));
         requests.push(request);
-        body = LineComment.encode({ ...request, quoted_text: 'old\n' }).finish();
+        body = LineComment.encode({
+          ...request,
+          quoted_text: 'old\n',
+          display: undefined,
+        }).finish();
       } else if (url === '/api/judgment') {
         judgments.push(Judgment.decode(new Uint8Array(init?.body as Uint8Array)));
         body = new Uint8Array();
@@ -170,6 +174,7 @@ it('restores saved Review comments when the page is reopened', async () => {
     anchor: { path: 'src/plan.rs', side: Side.HEAD, start_line: 1, end_line: 1 },
     body: 'Saved before reopening.',
     quoted_text: '    new\n',
+    display: undefined,
   };
   vi.stubGlobal('WebSocket', FakeSocket);
   vi.stubGlobal(
@@ -235,6 +240,7 @@ it.each(['', 'Additional feedback.'])(
       anchor: { path: 'src/plan.rs', side: Side.HEAD, start_line: 1, end_line: 1 },
       body: 'Already saved.',
       quoted_text: '    new\n',
+      display: undefined,
     };
     vi.stubGlobal('WebSocket', FakeSocket);
     vi.stubGlobal(
@@ -245,7 +251,11 @@ it.each(['', 'Additional feedback.'])(
         else if (url === '/api/review-comment' && init?.method === 'POST') {
           const request = WriteLineComment.decode(new Uint8Array(init.body as Uint8Array));
           actions.push(request.body);
-          body = LineComment.encode({ ...request, quoted_text: 'old\n' }).finish();
+          body = LineComment.encode({
+            ...request,
+            quoted_text: 'old\n',
+            display: undefined,
+          }).finish();
         } else if (url === '/api/judgment') {
           actions.push('Fix review comments');
           body = new Uint8Array();
