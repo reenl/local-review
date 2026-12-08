@@ -109,6 +109,7 @@ describe('the diff view', () => {
             diff_version: 7,
             anchor,
             quoted_text: '- write the diff slice',
+            thread: undefined,
             body: 'Keep this behavior.',
             display: { diff_version: 8, anchor, outdated: true },
           },
@@ -387,6 +388,7 @@ describe('the diff view', () => {
             anchor: baseAnchor,
             body: 'On Base.',
             quoted_text: 'context',
+            thread: undefined,
             display: undefined,
           },
           {
@@ -394,6 +396,7 @@ describe('the diff view', () => {
             anchor: headAnchor,
             body: 'On Head.',
             quoted_text: 'context',
+            thread: undefined,
             display: undefined,
           },
         ],

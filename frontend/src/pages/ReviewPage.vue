@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch, onMounted, onBeforeUnmount, nextTick, ref } from 'vue';
+import { computed, provide, reactive, watch, onMounted, onBeforeUnmount, nextTick, ref } from 'vue';
 import { fetchDiffVersion } from '../api/diffVersion';
 import { openReviewClient } from '../api/reviewClient';
 import {
@@ -7,8 +7,12 @@ import {
   writeLineComment,
   writeGenericComment,
   takeJudgment,
+  writeReviewReply,
+  resolveReviewThread,
 } from '../api/reviewComments';
-import { displayAnchor } from '../lineCommentDisplay';
+import { displayAnchor, lineCommentHeading } from '../lineCommentDisplay';
+import ReviewThreadView from '../components/ReviewThreadView.vue';
+import { reviewThreadControls } from '../reviewThreads';
 import DiffVersionView from '../components/DiffVersionView.vue';
 import { JudgmentKind } from '../gen/review.v1';
 import type {
@@ -17,6 +21,7 @@ import type {
   DiffVersionOffer,
   GenericComment,
   LineComment,
+  ReviewThread,
 } from '../gen/review.v1';
 import { openReviewSocket } from '../reviewSocket';
 
@@ -40,10 +45,75 @@ const genericDraft = ref('');
 const reviewCommentCount = computed(() => captured.value.length + genericComments.value.length);
 const anchor = ref<Anchor | null>(null);
 const draft = ref('');
-const hasDraft = computed(() => draft.value.trim() !== '' || genericDraft.value.trim() !== '');
+const replyDrafts = reactive(new Map<number, string>());
+const hasDraft = computed(
+  () =>
+    draft.value.trim() !== '' ||
+    genericDraft.value.trim() !== '' ||
+    [...replyDrafts.values()].some((body) => body.trim() !== ''),
+);
 const busy = ref(false);
 const judgment = ref<JudgmentKind | null>(null);
 const finished = computed(() => judgment.value !== null);
+const pendingThreads = reactive(new Set<number>());
+const collapsedThreads = reactive(new Set<number>());
+const threadErrors = reactive(new Map<number, string>());
+const interactionBusy = computed(() => busy.value || pendingThreads.size > 0);
+const unresolvedThreadCount = computed(
+  () =>
+    [...captured.value, ...genericComments.value].filter((item) => !item.thread?.resolved).length,
+);
+provide(reviewThreadControls, {
+  collapsed: collapsedThreads,
+  drafts: replyDrafts,
+  errors: threadErrors,
+  disabled: interactionBusy,
+  readOnly: finished,
+  reply: replyToThread,
+  resolve: resolveThread,
+});
+
+function updateThread(updated: ReviewThread): void {
+  for (const item of [...captured.value, ...genericComments.value]) {
+    if (item.thread?.id === updated.id) item.thread = updated;
+  }
+}
+
+async function captureReply(id: number): Promise<void> {
+  const body = replyDrafts.get(id) ?? '';
+  if (body.trim() === '') return;
+  threadErrors.delete(id);
+  updateThread(await writeReviewReply(id, body));
+  replyDrafts.delete(id);
+}
+
+async function threadAction(id: number, action: () => Promise<void>): Promise<void> {
+  if (finished.value || interactionBusy.value) return;
+  pendingThreads.add(id);
+  failure.value = null;
+  threadErrors.delete(id);
+  try {
+    await action();
+  } catch (error) {
+    threadErrors.set(id, error instanceof Error ? error.message : String(error));
+  } finally {
+    pendingThreads.delete(id);
+  }
+}
+
+async function replyToThread(id: number): Promise<void> {
+  await threadAction(id, () => captureReply(id));
+}
+
+async function resolveThread(id: number, resolved: boolean): Promise<void> {
+  await threadAction(id, async () => {
+    if (resolved) await captureReply(id);
+    updateThread(await resolveReviewThread(id, resolved));
+    if (resolved) collapsedThreads.add(id);
+    else collapsedThreads.delete(id);
+  });
+}
+
 const editor = ref<HTMLTextAreaElement | null>(null);
 const reviewPopover = ref<HTMLElement | null>(null);
 const reviewOpen = ref(false);
@@ -77,7 +147,7 @@ function connect(): void {
 
 async function acceptVersion(): Promise<void> {
   const number = offer.value?.number;
-  if (number === undefined || busy.value || finished.value) return;
+  if (number === undefined || interactionBusy.value || finished.value) return;
   busy.value = true;
   failure.value = null;
   try {
@@ -97,7 +167,12 @@ async function acceptVersion(): Promise<void> {
 }
 
 function selectLine(selected: Anchor): void {
-  if (finished.value || busy.value || (anchor.value !== null && draft.value.trim() !== '')) return;
+  if (
+    finished.value ||
+    interactionBusy.value ||
+    (anchor.value !== null && draft.value.trim() !== '')
+  )
+    return;
   anchor.value = selected;
   draft.value = '';
   failure.value = null;
@@ -117,7 +192,7 @@ async function captureDraft(): Promise<void> {
 }
 
 async function saveLineComment(): Promise<void> {
-  if (finished.value || busy.value || draft.value.trim() === '') return;
+  if (finished.value || interactionBusy.value || draft.value.trim() === '') return;
   busy.value = true;
   failure.value = null;
   try {
@@ -137,7 +212,7 @@ async function captureGenericDraft(): Promise<void> {
 }
 
 async function saveGenericComment(): Promise<void> {
-  if (finished.value || busy.value || genericDraft.value.trim() === '') return;
+  if (finished.value || interactionBusy.value || genericDraft.value.trim() === '') return;
   busy.value = true;
   failure.value = null;
   try {
@@ -150,10 +225,10 @@ async function saveGenericComment(): Promise<void> {
 }
 
 async function finish(kind: JudgmentKind): Promise<void> {
-  if (finished.value || busy.value) return;
+  if (finished.value || interactionBusy.value) return;
   if (
     kind === JudgmentKind.FIX_REVIEW_COMMENTS &&
-    reviewCommentCount.value === 0 &&
+    unresolvedThreadCount.value === 0 &&
     !hasDraft.value
   )
     return;
@@ -162,6 +237,7 @@ async function finish(kind: JudgmentKind): Promise<void> {
   try {
     if (anchor.value !== null && draft.value.trim() !== '') await captureDraft();
     await captureGenericDraft();
+    for (const id of replyDrafts.keys()) await captureReply(id);
     await takeJudgment(kind, version.value?.number);
     reviewPopover.value?.hidePopover();
     reviewOpen.value = false;
@@ -262,7 +338,7 @@ onBeforeUnmount(() => {
         :version="version"
         :line-comments="captured"
         :selected-anchor="anchor"
-        :disabled="finished || busy || anchor !== null"
+        :disabled="finished || interactionBusy || anchor !== null"
         @select-line="selectLine"
       >
         <template #actions>
@@ -272,7 +348,7 @@ onBeforeUnmount(() => {
             class="reload-code"
             data-action="reload-code"
             :title="`Load Diff version ${offer.number}`"
-            :disabled="busy"
+            :disabled="interactionBusy"
             @click="acceptVersion"
           >
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
@@ -305,7 +381,7 @@ onBeforeUnmount(() => {
               id="line-comment"
               ref="editor"
               v-model="draft"
-              :disabled="busy"
+              :disabled="interactionBusy"
               rows="4"
               placeholder="Describe the change you want…"
             />
@@ -313,7 +389,7 @@ onBeforeUnmount(() => {
               <button
                 type="button"
                 class="secondary"
-                :disabled="busy"
+                :disabled="interactionBusy"
                 @click="
                   anchor = null;
                   draft = '';
@@ -321,7 +397,7 @@ onBeforeUnmount(() => {
               >
                 Cancel
               </button>
-              <button type="submit" :disabled="busy || draft.trim() === ''">
+              <button type="submit" :disabled="interactionBusy || draft.trim() === ''">
                 {{ busy ? 'Saving…' : 'Save Line comment' }}
               </button>
             </div>
@@ -352,7 +428,6 @@ onBeforeUnmount(() => {
       <article v-for="(item, index) in captured" :key="index" class="sidebar-line-comment">
         <p class="anchor-position">
           {{ item.anchor?.path }}
-          <span v-if="item.display?.outdated" class="outdated-label">Outdated</span>
         </p>
         <p
           v-if="version !== null && displayAnchor(item, version.number) === undefined"
@@ -360,17 +435,22 @@ onBeforeUnmount(() => {
         >
           This location is absent from the displayed diff.
         </p>
-        <blockquote>{{ item.quoted_text }}</blockquote>
-        <p class="line-comment-body">{{ item.body }}</p>
+        <ReviewThreadView
+          :thread="item.thread"
+          :body="item.body"
+          :heading="lineCommentHeading(item)"
+          :quote="item.quoted_text"
+          :outdated="item.display?.outdated"
+        />
       </article>
-      <article
+      <ReviewThreadView
         v-for="(item, index) in genericComments"
-        :key="`generic-${index}`"
+        :key="item.thread?.id ?? index"
         class="generic-comment"
-      >
-        <p class="anchor-position">Generic comment</p>
-        <p class="generic-comment-body">{{ item.body }}</p>
-      </article>
+        :thread="item.thread"
+        :body="item.body"
+        heading="Generic comment"
+      />
     </aside>
   </div>
   <p v-else-if="failure === null" class="loading">Opening your diff…</p>
@@ -380,9 +460,14 @@ onBeforeUnmount(() => {
     aria-label="Saved Generic comments"
   >
     <h2>Generic comments</h2>
-    <article v-for="(item, index) in genericComments" :key="index" class="generic-comment">
-      <p class="generic-comment-body">{{ item.body }}</p>
-    </article>
+    <ReviewThreadView
+      v-for="(item, index) in genericComments"
+      :key="item.thread?.id ?? index"
+      class="generic-comment"
+      :thread="item.thread"
+      :body="item.body"
+      heading="Generic comment"
+    />
   </section>
   <section
     v-if="!finished"
@@ -428,20 +513,28 @@ onBeforeUnmount(() => {
       </button>
     </p>
     <div class="generic-comments">
-      <article v-for="(item, index) in genericComments" :key="index" class="generic-comment">
-        <p class="anchor-position">Generic comment</p>
-        <p class="generic-comment-body">{{ item.body }}</p>
-      </article>
+      <ReviewThreadView
+        v-for="(item, index) in genericComments"
+        :key="item.thread?.id ?? index"
+        class="generic-comment"
+        :thread="item.thread"
+        :body="item.body"
+        heading="Generic comment"
+      />
       <form v-if="!finished" @submit.prevent="saveGenericComment">
         <label for="generic-comment">Generic comment</label>
         <textarea
           id="generic-comment"
           v-model="genericDraft"
-          :disabled="busy"
+          :disabled="interactionBusy"
           rows="4"
           placeholder="Feedback on the Review as a whole…"
         />
-        <button type="submit" class="secondary" :disabled="busy || genericDraft.trim() === ''">
+        <button
+          type="submit"
+          class="secondary"
+          :disabled="interactionBusy || genericDraft.trim() === ''"
+        >
           Save Generic comment
         </button>
       </form>
@@ -449,7 +542,7 @@ onBeforeUnmount(() => {
     <div v-if="!finished" class="finish-review">
       <button
         data-action="fix-review-comments"
-        :disabled="busy || (reviewCommentCount === 0 && !hasDraft)"
+        :disabled="interactionBusy || (unresolvedThreadCount === 0 && !hasDraft)"
         @click="finish(JudgmentKind.FIX_REVIEW_COMMENTS)"
       >
         Fix review comments
@@ -457,7 +550,7 @@ onBeforeUnmount(() => {
       <button
         data-action="approve"
         class="secondary"
-        :disabled="busy"
+        :disabled="interactionBusy"
         @click="finish(JudgmentKind.APPROVE)"
       >
         Approve
@@ -539,8 +632,7 @@ onBeforeUnmount(() => {
   width: 100%;
 }
 .generic-comment {
-  border-top: 1px solid var(--border);
-  padding-top: 1rem;
+  margin-top: 0.75rem;
 }
 .generic-comment-body {
   white-space: pre-wrap;

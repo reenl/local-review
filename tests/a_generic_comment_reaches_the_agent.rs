@@ -28,6 +28,7 @@ fn a_generic_comment_needs_no_anchor_and_reaches_the_agent() -> Result<(), Box<d
         .header("content-type", "application/x-protobuf")
         .body(
             GenericComment {
+                thread: None,
                 body: " \n ".to_owned(),
             }
             .encode_to_vec(),
@@ -39,6 +40,7 @@ fn a_generic_comment_needs_no_anchor_and_reaches_the_agent() -> Result<(), Box<d
         .header("content-type", "application/x-protobuf")
         .body(
             GenericComment {
+                thread: None,
                 body: " Explain the overall approach. ".to_owned(),
             }
             .encode_to_vec(),
@@ -91,7 +93,7 @@ fn a_generic_comment_needs_no_anchor_and_reaches_the_agent() -> Result<(), Box<d
         "{markdown}"
     );
     assert!(
-        markdown.contains("## Generic comments\n\nExplain the overall approach."),
+        markdown.contains("## Generic comments\n\n**User**\n\nExplain the overall approach."),
         "{markdown}"
     );
     Ok(())

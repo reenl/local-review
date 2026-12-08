@@ -24,8 +24,9 @@ become **Outdated** against the new version.
   The sidebar opens when a reload leaves a **Line comment** without an inline location; it can also
   be opened from the action bar, immediately after the layout controls, and the review controls.
   These display decisions use the **Diff version** accepted by that client, never a merely offered version.
-- Inline **Line comment**s show their body and an **Outdated** label only when relevant. They omit
-  repeated **Side**, line, saved-state, and **Diff version** metadata. Sidebar cards retain the file
+- Inline **Line comment**s open collapsible **Review thread**s headed “Comment on line” and the
+  original line or range, with an optional **Outdated** label aligned to the right. Messages show
+  their author as “User”. They omit repeated **Side**, saved-state, and **Diff version** metadata. Sidebar cards retain the file
   path and original quoted code for context without repeating that metadata. Original **Anchor**s and
   **Diff version**s remain recorded for review output.
 - Closing a tab does not end a session; other connected tabs keep it live, and the client reconnects

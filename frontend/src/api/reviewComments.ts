@@ -4,6 +4,9 @@ import {
   JudgmentKind,
   LineComment,
   ReviewComments,
+  ReviewThread,
+  ReviewThreadResolution,
+  WriteReviewReply,
   WriteLineComment,
 } from '../gen/review.v1';
 
@@ -44,8 +47,28 @@ export async function takeJudgment(kind: JudgmentKind, diff_version?: number): P
   await answer('/api/judgment', Judgment.encode({ kind, diff_version }).finish());
 }
 
-export async function writeGenericComment(request: GenericComment): Promise<GenericComment> {
+export async function writeGenericComment(
+  request: Pick<GenericComment, 'body'>,
+): Promise<GenericComment> {
   return GenericComment.decode(
-    await answer('/api/generic-comment', GenericComment.encode(request).finish()),
+    await answer(
+      '/api/generic-comment',
+      GenericComment.encode({ ...request, thread: undefined }).finish(),
+    ),
+  );
+}
+
+export async function writeReviewReply(id: number, body: string): Promise<ReviewThread> {
+  return ReviewThread.decode(
+    await answer(`/api/review-thread/${id}/reply`, WriteReviewReply.encode({ body }).finish()),
+  );
+}
+
+export async function resolveReviewThread(id: number, resolved: boolean): Promise<ReviewThread> {
+  return ReviewThread.decode(
+    await answer(
+      `/api/review-thread/${id}/resolution`,
+      ReviewThreadResolution.encode({ resolved }).finish(),
+    ),
   );
 }

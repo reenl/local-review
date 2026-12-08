@@ -65,6 +65,11 @@ fn router(session: Arc<ReviewSession>) -> Router {
             "/api/review-comment/{selector}",
             get(fetch_displayed_review_comments),
         )
+        .route("/api/review-thread/{id}/reply", post(write_review_reply))
+        .route(
+            "/api/review-thread/{id}/resolution",
+            post(resolve_review_thread),
+        )
         .route("/api/judgment", post(take_judgment))
         .fallback(assets::respond)
         .with_state(session)
@@ -159,8 +164,8 @@ fn action_is_ours(headers: &HeaderMap, session: &ReviewSession) -> bool {
 
 fn feedback_error(error: &FeedbackError) -> Response {
     let status = match error {
-        FeedbackError::Ended => StatusCode::CONFLICT,
-        FeedbackError::InvalidDiffVersion => StatusCode::NOT_FOUND,
+        FeedbackError::Ended | FeedbackError::ResolvedThread => StatusCode::CONFLICT,
+        FeedbackError::UnknownThread | FeedbackError::InvalidDiffVersion => StatusCode::NOT_FOUND,
         FeedbackError::Unavailable => StatusCode::INTERNAL_SERVER_ERROR,
         _ => StatusCode::BAD_REQUEST,
     };
@@ -234,6 +239,42 @@ async fn write_generic_comment(
     };
     match session.write_generic_comment(&request) {
         Ok(captured) => protobuf_body(&captured.encode_to_vec()),
+        Err(error) => feedback_error(&error),
+    }
+}
+
+async fn write_review_reply(
+    Path(id): Path<i32>,
+    State(session): State<Arc<ReviewSession>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if !action_is_ours(&headers, &session) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Ok(request) = crate::protocol::WriteReviewReply::decode(body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    match session.write_review_reply(id, &request) {
+        Ok(thread) => protobuf_body(&thread.encode_to_vec()),
+        Err(error) => feedback_error(&error),
+    }
+}
+
+async fn resolve_review_thread(
+    Path(id): Path<i32>,
+    State(session): State<Arc<ReviewSession>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if !action_is_ours(&headers, &session) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Ok(request) = crate::protocol::ReviewThreadResolution::decode(body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    match session.resolve_review_thread(id, request) {
+        Ok(thread) => protobuf_body(&thread.encode_to_vec()),
         Err(error) => feedback_error(&error),
     }
 }

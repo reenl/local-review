@@ -65,6 +65,7 @@ it('captures a Line comment on the selected Side before asking the agent to fix 
         body = LineComment.encode({
           ...request,
           quoted_text: 'old\n',
+          thread: undefined,
           display: undefined,
         }).finish();
       } else if (url === '/api/judgment') {
@@ -176,6 +177,7 @@ it('restores saved Review comments when the page is reopened', async () => {
     anchor: { path: 'src/plan.rs', side: Side.HEAD, start_line: 1, end_line: 1 },
     body: 'Saved before reopening.',
     quoted_text: '    new\n',
+    thread: undefined,
     display: undefined,
   };
   vi.stubGlobal('WebSocket', FakeSocket);
@@ -242,6 +244,7 @@ it.each(['', 'Additional feedback.'])(
       anchor: { path: 'src/plan.rs', side: Side.HEAD, start_line: 1, end_line: 1 },
       body: 'Already saved.',
       quoted_text: '    new\n',
+      thread: undefined,
       display: undefined,
     };
     vi.stubGlobal('WebSocket', FakeSocket);
@@ -256,6 +259,7 @@ it.each(['', 'Additional feedback.'])(
           body = LineComment.encode({
             ...request,
             quoted_text: 'old\n',
+            thread: undefined,
             display: undefined,
           }).finish();
         } else if (url === '/api/judgment') {

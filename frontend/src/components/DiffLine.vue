@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { displayAnchor } from '../lineCommentDisplay';
+import ReviewThreadView from './ReviewThreadView.vue';
+import { displayAnchor, lineCommentHeading } from '../lineCommentDisplay';
 import { Side } from '../gen/review.v1';
 import type { Anchor, DiffRow, LineComment } from '../gen/review.v1';
 
@@ -85,13 +86,16 @@ const captured = computed(() =>
     <span v-if="highlightedLine !== undefined" class="text" v-html="highlightedLine" />
     <span v-else class="text">{{ row.text }}</span>
   </div>
-  <article v-for="(item, index) in captured" :key="index" class="line-comment">
-    <span v-if="item.display?.outdated" class="outdated-label">Outdated</span>
-    <blockquote v-if="item.display?.outdated" class="quoted-code">
-      {{ item.quoted_text }}
-    </blockquote>
-    <p class="line-comment-body">{{ item.body }}</p>
-  </article>
+  <ReviewThreadView
+    v-for="(item, index) in captured"
+    :key="item.thread?.id ?? index"
+    class="line-comment"
+    :thread="item.thread"
+    :body="item.body"
+    :heading="lineCommentHeading(item)"
+    :outdated="item.display?.outdated"
+    :quote="item.display?.outdated ? item.quoted_text : undefined"
+  />
   <div v-if="anchoredHere(selectedAnchor)" class="inline-editor">
     <slot name="editor" />
   </div>

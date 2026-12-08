@@ -54,6 +54,7 @@ fn push_to_local_origin() -> TestResult {
         .header("content-type", "application/x-protobuf")
         .body(
             GenericComment {
+                thread: None,
                 body: "Follow up after approval.".to_owned(),
             }
             .encode_to_vec(),
@@ -156,6 +157,7 @@ fn fix_review_comments_does_not_push() -> TestResult {
         .header("content-type", "application/x-protobuf")
         .body(
             GenericComment {
+                thread: None,
                 body: "Revise the approach.".to_owned(),
             }
             .encode_to_vec(),

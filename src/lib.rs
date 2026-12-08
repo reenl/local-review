@@ -25,3 +25,7 @@ pub use protocol::ReviewClient;
 pub use protocol::ReviewComments;
 pub use protocol::Side;
 pub use protocol::WriteLineComment;
+
+pub use protocol::ReviewThread;
+pub use protocol::ReviewThreadResolution;
+pub use protocol::WriteReviewReply;
