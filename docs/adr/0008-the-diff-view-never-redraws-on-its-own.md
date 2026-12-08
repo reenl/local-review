@@ -19,11 +19,15 @@ become **Outdated** against the new version.
 - Saved **Line comment**s remain inline at supplied display coordinates when that location exists in
   the displayed **Diff version**. A changed quoted snippet is labelled **Outdated** and shown with
   its original quotation. Unchanged snippets remain saved without that label. A collapsible right
-  sidebar lists all saved **Review comment**s with their original coordinates, **Diff version**,
-  and quotations, including **Line comment**s whose location is absent from the displayed diff.
+  sidebar lists all saved **Review comment**s with their file paths and original quotations,
+  including **Line comment**s whose location is absent from the displayed diff.
   The sidebar opens when a reload leaves a **Line comment** without an inline location; it can also
-  be opened from the header and the review controls. These display decisions use the **Diff version**
-  accepted by that client, never a merely offered version.
+  be opened from the action bar, immediately after the layout controls, and the review controls.
+  These display decisions use the **Diff version** accepted by that client, never a merely offered version.
+- Inline **Line comment**s show their body and an **Outdated** label only when relevant. They omit
+  repeated **Side**, line, saved-state, and **Diff version** metadata. Sidebar cards retain the file
+  path and original quoted code for context without repeating that metadata. Original **Anchor**s and
+  **Diff version**s remain recorded for review output.
 - Closing a tab does not end a session; other connected tabs keep it live, and the client reconnects
   instantly. Only three missed pings with no client connected ends it, as **Interrupted**.
 - Each open page has its own client record and accepted **Diff version** in the **Review session**.

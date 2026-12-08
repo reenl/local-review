@@ -100,7 +100,9 @@ it('captures a Line comment on the selected Side before asking the agent to fix 
   const lineComment = baseRow.element.nextElementSibling;
   expect(lineComment?.classList.contains('line-comment')).toBe(true);
   expect(lineComment?.textContent).toContain('Keep the original behavior.');
-  expect(wrapper.text()).toContain('Base line 1');
+  expect(lineComment?.textContent).not.toContain('Base line');
+  expect(lineComment?.textContent).not.toContain('Saved');
+  expect(lineComment?.textContent).not.toContain('Diff version');
   const diff = wrapper.get('.diff-version').element;
   const hunk = wrapper.get('.hunk').element;
   hunk.scrollLeft = 120;

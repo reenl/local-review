@@ -246,35 +246,38 @@ function shown(number: number | undefined): string {
         </button>
 
         <slot name="actions" />
-        <div class="layout-group" role="group" aria-label="Diff layout">
-          <button
-            type="button"
-            class="layout-icon"
-            data-layout="split"
-            aria-label="Side by side"
-            title="Side by side"
-            :aria-pressed="layout === 'split'"
-            @click="layout = 'split'"
-          >
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
-              <rect x="2" y="3" width="16" height="14" rx="2" />
-              <path d="M10 3v14M5 7h2M5 10h2M13 7h2M13 10h2" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            class="layout-icon"
-            data-layout="unified"
-            aria-label="Unified"
-            title="Unified"
-            :aria-pressed="layout === 'unified'"
-            @click="layout = 'unified'"
-          >
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
-              <rect x="2" y="3" width="16" height="14" rx="2" />
-              <path d="M6 7h8M6 10h8M6 13h8" />
-            </svg>
-          </button>
+        <div class="layout-controls">
+          <div class="layout-group" role="group" aria-label="Diff layout">
+            <button
+              type="button"
+              class="layout-icon"
+              data-layout="split"
+              aria-label="Side by side"
+              title="Side by side"
+              :aria-pressed="layout === 'split'"
+              @click="layout = 'split'"
+            >
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
+                <rect x="2" y="3" width="16" height="14" rx="2" />
+                <path d="M10 3v14M5 7h2M5 10h2M13 7h2M13 10h2" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="layout-icon"
+              data-layout="unified"
+              aria-label="Unified"
+              title="Unified"
+              :aria-pressed="layout === 'unified'"
+              @click="layout = 'unified'"
+            >
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
+                <rect x="2" y="3" width="16" height="14" rx="2" />
+                <path d="M6 7h8M6 10h8M6 13h8" />
+              </svg>
+            </button>
+          </div>
+          <slot name="layout-actions" />
         </div>
       </div>
       <section
@@ -478,9 +481,14 @@ function shown(number: number | undefined): string {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.layout-group {
+.layout-controls {
   grid-column: 3;
   justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.layout-group {
   display: flex;
   overflow: hidden;
   border: 1px solid var(--border);

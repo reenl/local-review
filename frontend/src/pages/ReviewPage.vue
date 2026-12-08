@@ -10,7 +10,7 @@ import {
 } from '../api/reviewComments';
 import { displayAnchor } from '../lineCommentDisplay';
 import DiffVersionView from '../components/DiffVersionView.vue';
-import { JudgmentKind, Side } from '../gen/review.v1';
+import { JudgmentKind } from '../gen/review.v1';
 import type {
   Anchor,
   DiffVersion,
@@ -219,53 +219,36 @@ onBeforeUnmount(() => {
       </span>
       <span class="version-number">Diff version {{ version.number }}</span>
     </div>
-    <div class="review-actions">
-      <button
-        v-if="reviewCommentCount > 0"
-        type="button"
-        class="sidebar-toggle secondary"
-        aria-controls="review-sidebar"
-        :aria-expanded="sidebarOpen"
-        :aria-label="sidebarOpen ? 'Hide review sidebar' : 'Show review sidebar'"
-        :title="sidebarOpen ? 'Hide review sidebar' : 'Show review sidebar'"
-        @click="sidebarOpen = !sidebarOpen"
+    <span
+      v-if="finished"
+      class="review-toggle review-complete"
+      role="status"
+      :title="
+        judgment === JudgmentKind.APPROVE ? 'Review approved' : 'Fix review comments requested'
+      "
+      >Review complete</span
+    >
+    <button
+      v-else
+      type="button"
+      class="review-toggle"
+      aria-haspopup="dialog"
+      aria-controls="review-panel"
+      popovertarget="review-panel"
+      :aria-expanded="reviewOpen"
+      :disabled="version === null"
+    >
+      Review <span v-if="reviewCommentCount > 0" class="count">{{ reviewCommentCount }}</span>
+      <svg
+        class="review-chevron"
+        viewBox="0 0 12 12"
+        fill="none"
+        stroke="currentColor"
+        aria-hidden="true"
       >
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
-          <rect x="2" y="3" width="16" height="14" rx="2" />
-          <path d="M13 3v14" />
-        </svg>
-      </button>
-      <span
-        v-if="finished"
-        class="review-toggle review-complete"
-        role="status"
-        :title="
-          judgment === JudgmentKind.APPROVE ? 'Review approved' : 'Fix review comments requested'
-        "
-        >Review complete</span
-      >
-      <button
-        v-else
-        type="button"
-        class="review-toggle"
-        aria-haspopup="dialog"
-        aria-controls="review-panel"
-        popovertarget="review-panel"
-        :aria-expanded="reviewOpen"
-        :disabled="version === null"
-      >
-        Review <span v-if="reviewCommentCount > 0" class="count">{{ reviewCommentCount }}</span>
-        <svg
-          class="review-chevron"
-          viewBox="0 0 12 12"
-          fill="none"
-          stroke="currentColor"
-          aria-hidden="true"
-        >
-          <path d="m3 4.5 3 3 3-3" />
-        </svg>
-      </button>
-    </div>
+        <path d="m3 4.5 3 3 3-3" />
+      </svg>
+    </button>
   </header>
   <p v-if="version?.base_guess" class="base-guess">Base guessed from {{ version.base_guess }}.</p>
   <p v-if="failure !== null && !reviewOpen" class="failure" role="alert">{{ failure }}</p>
@@ -298,11 +281,25 @@ onBeforeUnmount(() => {
             Reload code
           </button>
         </template>
+        <template #layout-actions>
+          <button
+            v-if="reviewCommentCount > 0"
+            type="button"
+            class="sidebar-toggle secondary"
+            aria-controls="review-sidebar"
+            :aria-expanded="sidebarOpen"
+            :aria-label="sidebarOpen ? 'Hide review sidebar' : 'Show review sidebar'"
+            :title="sidebarOpen ? 'Hide review sidebar' : 'Show review sidebar'"
+            @click="sidebarOpen = !sidebarOpen"
+          >
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
+              <rect x="2" y="3" width="16" height="14" rx="2" />
+              <path d="M13 3v14" />
+            </svg>
+          </button>
+        </template>
         <template #editor>
           <form v-if="anchor !== null" @submit.prevent="saveLineComment">
-            <p class="anchor-position">
-              {{ anchor.side === Side.BASE ? 'Base' : 'Head' }} line {{ anchor.start_line }}
-            </p>
             <label for="line-comment">What needs to change?</label>
             <textarea
               id="line-comment"
@@ -354,13 +351,7 @@ onBeforeUnmount(() => {
       </div>
       <article v-for="(item, index) in captured" :key="index" class="sidebar-line-comment">
         <p class="anchor-position">
-          {{ item.anchor?.path }} · {{ item.anchor?.side === Side.BASE ? 'Base' : 'Head' }}
-          {{ item.anchor?.start_line === item.anchor?.end_line ? 'line' : 'lines' }}
-          {{ item.anchor?.start_line
-          }}<template v-if="item.anchor?.start_line !== item.anchor?.end_line"
-            >–{{ item.anchor?.end_line }}</template
-          >
-          · Diff version {{ item.diff_version }}
+          {{ item.anchor?.path }}
           <span v-if="item.display?.outdated" class="outdated-label">Outdated</span>
         </p>
         <p
@@ -377,7 +368,7 @@ onBeforeUnmount(() => {
         :key="`generic-${index}`"
         class="generic-comment"
       >
-        <p class="anchor-position">Generic comment · Saved</p>
+        <p class="anchor-position">Generic comment</p>
         <p class="generic-comment-body">{{ item.body }}</p>
       </article>
     </aside>
@@ -438,7 +429,7 @@ onBeforeUnmount(() => {
     </p>
     <div class="generic-comments">
       <article v-for="(item, index) in genericComments" :key="index" class="generic-comment">
-        <p class="anchor-position">Generic comment · Saved</p>
+        <p class="anchor-position">Generic comment</p>
         <p class="generic-comment-body">{{ item.body }}</p>
       </article>
       <form v-if="!finished" @submit.prevent="saveGenericComment">

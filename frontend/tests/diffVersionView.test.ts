@@ -117,7 +117,9 @@ describe('the diff view', () => {
     });
     const saved = page.get('.line-comment');
     expect(saved.text()).toContain('Outdated');
-    expect(saved.text()).toContain('Diff version 7');
+    expect(saved.text()).not.toContain('Diff version');
+    expect(saved.text()).not.toContain('Head line');
+    expect(saved.text()).not.toContain('Saved');
     expect(saved.get('blockquote').text()).toBe('- write the diff slice');
     expect(saved.element.previousElementSibling?.getAttribute('data-new-line')).toBe('2');
     expect(saved.element.previousElementSibling?.getAttribute('data-side')).toBe('Head');

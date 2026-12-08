@@ -193,8 +193,12 @@ describe('the page a Review session opens', () => {
     expect(page.text()).toContain('Keep this behavior.');
     const saved = page.get('[aria-label="Review comments"]');
     expect(saved.text()).toContain('notes/version-1.md');
-    expect(saved.text()).toContain('Head line 1');
-    expect(saved.text()).toContain('Diff version 1');
+    expect(saved.text()).not.toContain('Head line');
+    expect(saved.text()).not.toContain('Diff version');
+    expect(page.find('.topbar .sidebar-toggle').exists()).toBe(false);
+    expect(
+      page.get('.layout-group').element.nextElementSibling?.getAttribute('aria-controls'),
+    ).toBe('review-sidebar');
     expect(saved.get('blockquote').text()).toBe('line 1');
     await page.get('[aria-label="Hide review sidebar"]').trigger('click');
     expect(saved.attributes('style')).toContain('display: none');

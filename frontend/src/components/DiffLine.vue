@@ -86,12 +86,7 @@ const captured = computed(() =>
     <span v-else class="text">{{ row.text }}</span>
   </div>
   <article v-for="(item, index) in captured" :key="index" class="line-comment">
-    <p class="anchor-position">
-      {{ item.anchor?.side === Side.BASE ? 'Base' : 'Head' }} line {{ item.anchor?.start_line }} ·
-      Diff version {{ item.diff_version }} ·
-      <span v-if="item.display?.outdated" class="outdated-label">Outdated</span>
-      <span v-else>Saved</span>
-    </p>
+    <span v-if="item.display?.outdated" class="outdated-label">Outdated</span>
     <blockquote v-if="item.display?.outdated" class="quoted-code">
       {{ item.quoted_text }}
     </blockquote>
