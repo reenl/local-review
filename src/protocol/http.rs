@@ -1,8 +1,9 @@
-use crate::protocol::{GenericComment, Judgment, WriteLineComment};
+use crate::protocol::{GenericComment, Judgment, OpenReviewClient, WriteLineComment};
 use crate::review_session::FeedbackError;
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::Path;
+use axum::extract::Query;
 use axum::extract::State;
 use axum::extract::ws::WebSocketUpgrade;
 use axum::http::HeaderMap;
@@ -54,6 +55,7 @@ fn router(session: Arc<ReviewSession>) -> Router {
     Router::new()
         .route("/api/diff-version/{selector}", get(fetch_diff_version))
         .route("/api/ws", get(accept_websocket))
+        .route("/api/review-session/client", post(open_review_client))
         .route(
             "/api/review-comment",
             get(fetch_review_comments).post(write_line_comment),
@@ -85,23 +87,52 @@ async fn fetch_diff_version(
 
 async fn accept_websocket(
     upgrade: WebSocketUpgrade,
+    Query(parameters): Query<std::collections::BTreeMap<String, String>>,
     headers: HeaderMap,
     State(session): State<Arc<ReviewSession>>,
 ) -> Response {
     if !ws::handshake_is_ours(headers.get("origin"), session.address()) {
         return StatusCode::FORBIDDEN.into_response();
     }
+    let id = if let Some(id) = parameters.get("client") {
+        if session.client_version(id).is_none() {
+            return StatusCode::NOT_FOUND.into_response();
+        }
+        id.clone()
+    } else {
+        match session.open_client(None) {
+            Ok(client) => client.id,
+            Err(error) => return feedback_error(&error),
+        }
+    };
     upgrade
         .max_message_size(ws::MAX_PUSHED_MESSAGE_BYTES)
         .max_frame_size(ws::MAX_PUSHED_MESSAGE_BYTES)
         .on_upgrade(move |socket| async move {
-            session.client_connected();
-            tokio::select! {
-                () = ws::carry(socket, session.offer_of_latest()) => {},
-                () = session.ended() => {},
-            }
-            session.client_disconnected();
+            session.client_connected(&id);
+            let missed_pings = tokio::select! {
+                missed = ws::carry(socket, session.offer_of_latest()) => missed,
+                () = session.ended() => false,
+            };
+            session.client_disconnected(&id, missed_pings);
         })
+}
+
+async fn open_review_client(
+    State(session): State<Arc<ReviewSession>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if !action_is_ours(&headers, &session) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Ok(request) = OpenReviewClient::decode(body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    match session.open_client(request.accepted_version) {
+        Ok(client) => protobuf_body(&client.encode_to_vec()),
+        Err(error) => feedback_error(&error),
+    }
 }
 
 fn protobuf_body(bytes: &[u8]) -> Response {

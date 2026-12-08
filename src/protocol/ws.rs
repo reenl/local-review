@@ -5,13 +5,12 @@ use futures_util::SinkExt;
 use futures_util::StreamExt;
 use prost::Message as _;
 use std::net::SocketAddr;
-use std::time::Duration;
 use tokio::time::interval;
 
 use crate::protocol::DiffVersionOffer;
+use crate::review_session::{LIVENESS_PING_INTERVAL, MISSED_PING_LIMIT};
 
 pub const MAX_PUSHED_MESSAGE_BYTES: usize = 64 * 1024;
-const LIVENESS_PING_INTERVAL: Duration = Duration::from_secs(5);
 
 pub fn handshake_is_ours(origin: Option<&HeaderValue>, address: SocketAddr) -> bool {
     let accepted = review_origins(address);
@@ -31,7 +30,7 @@ fn review_origins(address: SocketAddr) -> [String; 2] {
     ]
 }
 
-pub async fn carry(socket: WebSocket, offer: DiffVersionOffer) {
+pub async fn carry(socket: WebSocket, offer: DiffVersionOffer) -> bool {
     let (mut sink, mut stream) = socket.split();
     let mut pinger = interval(LIVENESS_PING_INTERVAL);
     if sink
@@ -39,17 +38,32 @@ pub async fn carry(socket: WebSocket, offer: DiffVersionOffer) {
         .await
         .is_err()
     {
-        return;
+        return false;
     }
+    let mut awaiting_pong = false;
+    let mut missed_pings = 0;
+    let mut sequence = 0_u64;
     loop {
         tokio::select! {
             _ = pinger.tick() => {
-                if sink.send(Message::Ping(Vec::new().into())).await.is_err() {
+                if awaiting_pong {
+                    missed_pings += 1;
+                    if missed_pings >= MISSED_PING_LIMIT {
+                        return true;
+                    }
+                }
+                sequence += 1;
+                awaiting_pong = true;
+                if sink.send(Message::Ping(sequence.to_be_bytes().to_vec().into())).await.is_err() {
                     break;
                 }
             }
             received = stream.next() => {
                 match received {
+                    Some(Ok(Message::Pong(payload))) if payload.as_ref() == sequence.to_be_bytes() => {
+                        awaiting_pong = false;
+                        missed_pings = 0;
+                    }
                     Some(Ok(Message::Ping(payload))) => {
                         if sink.send(Message::Pong(payload)).await.is_err() {
                             break;
@@ -62,4 +76,5 @@ pub async fn carry(socket: WebSocket, offer: DiffVersionOffer) {
         }
     }
     let _ = sink.close().await;
+    false
 }

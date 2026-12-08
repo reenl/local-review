@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, nextTick, ref } from 'vue';
 import { fetchDiffVersion } from '../api/diffVersion';
+import { openReviewClient } from '../api/reviewClient';
 import {
   fetchReviewComments,
   writeLineComment,
@@ -37,6 +38,8 @@ const reviewOpen = ref(false);
 let socket: WebSocket | null = null;
 let reconnect: ReturnType<typeof setTimeout> | null = null;
 let unmounted = false;
+let clientId: string | undefined;
+let reconnectAttempt = 0;
 
 function updateReviewOpen(event: Event): void {
   reviewOpen.value = (event as ToggleEvent).newState === 'open';
@@ -47,9 +50,16 @@ function connect(): void {
   socket = openReviewSocket((incoming: DiffVersionOffer) => {
     const shown = version.value;
     if (shown !== null && incoming.number > shown.number) offer.value = incoming;
+  }, clientId);
+  socket.addEventListener('open', () => {
+    reconnectAttempt = 0;
   });
   socket.addEventListener('close', () => {
-    if (!finished.value && !unmounted) reconnect = setTimeout(connect, 500);
+    if (!finished.value && !unmounted) {
+      const delay = reconnectAttempt === 0 ? 0 : 500;
+      reconnectAttempt += 1;
+      reconnect = setTimeout(connect, delay);
+    }
   });
 }
 
@@ -141,7 +151,10 @@ function protectDraft(event: BeforeUnloadEvent): void {
 onMounted(async () => {
   window.addEventListener('beforeunload', protectDraft);
   try {
-    version.value = await fetchDiffVersion('latest');
+    const client = await openReviewClient();
+    if (unmounted) return;
+    clientId = client.id;
+    version.value = await fetchDiffVersion(client.accepted_version);
     const saved = await fetchReviewComments();
     captured.value = saved.line_comments;
     genericComments.value = saved.generic_comments;

@@ -13,6 +13,10 @@ import {
 } from '../src/gen/review.v1';
 import { FakeSocket } from './fakeSocket';
 
+vi.mock('../src/api/reviewClient', () => ({
+  openReviewClient: async () => ({ id: 'tab-1', accepted_version: 1 }),
+}));
+
 const version = {
   number: 1,
   base_ref: 'main',

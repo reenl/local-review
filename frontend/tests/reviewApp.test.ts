@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { mountReviewPage } from './reviewPage';
 import { DiffVersion, DiffVersionOffer, ReviewComments, Side } from '../src/gen/review.v1';
@@ -6,6 +6,10 @@ import type { VersionSelector } from '../src/api/diffVersion';
 import { FakeSocket, lastOpenedSocket, socketFrame } from './fakeSocket';
 
 const requested = vi.hoisted(() => ({ selectors: [] as VersionSelector[] }));
+
+vi.mock('../src/api/reviewClient', () => ({
+  openReviewClient: async () => ({ id: 'tab-1', accepted_version: 1 }),
+}));
 
 vi.mock('../src/api/diffVersion', () => {
   const versionAt = (number: number): DiffVersion => ({
@@ -49,6 +53,7 @@ async function openReviewPage(): Promise<HTMLElement> {
 }
 
 describe('the page a Review session opens', () => {
+  afterEach(() => vi.useRealTimers());
   beforeEach(() => {
     FakeSocket.opened.length = 0;
     requested.selectors.length = 0;
@@ -64,7 +69,7 @@ describe('the page a Review session opens', () => {
 
   it('shows the Diff version it fetched from the Review session', async () => {
     const host = await openReviewPage();
-    expect(requested.selectors).toEqual(['latest']);
+    expect(requested.selectors).toEqual([1]);
     expect(host.textContent).toContain('line 1');
     expect(host.querySelector('[aria-label="Base"] .ref-name')?.textContent).toBe('main');
     expect(host.querySelector('[aria-label="Head"] .ref-name')?.textContent).toBe('feature');
@@ -133,7 +138,7 @@ describe('the page a Review session opens', () => {
     expect(host.textContent).toContain('A newer Diff version is available: 2');
     expect(host.textContent).toContain('notes/version-1.md');
     expect(host.textContent).not.toContain('notes/version-2.md');
-    expect(requested.selectors).toEqual(['latest']);
+    expect(requested.selectors).toEqual([1]);
   });
 
   it('banners nothing when the offer is the Diff version it already shows', async () => {
@@ -143,6 +148,32 @@ describe('the page a Review session opens', () => {
     await nextTick();
 
     expect(host.textContent).not.toContain('newer Diff version');
-    expect(requested.selectors).toEqual(['latest']);
+    expect(requested.selectors).toEqual([1]);
+  });
+
+  it('reconnects immediately as the same client without replacing code or drafts', async () => {
+    const page = await mountReviewPage();
+    await page.get('#generic-comment').setValue('Keep my draft.');
+    const diff = page.get('.diff-version').element;
+    vi.useFakeTimers();
+    const first = lastOpenedSocket();
+    first.disconnect();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(FakeSocket.opened).toHaveLength(2);
+    expect(lastOpenedSocket().url).toBe(first.url);
+    expect(first.url).toContain('?client=tab-1');
+    expect(requested.selectors).toEqual([1]);
+    expect(page.get('.diff-version').element).toBe(diff);
+    expect((page.get('#generic-comment').element as HTMLTextAreaElement).value).toBe(
+      'Keep my draft.',
+    );
+    lastOpenedSocket().disconnect();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(FakeSocket.opened).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(FakeSocket.opened).toHaveLength(3);
+    page.unmount();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(FakeSocket.opened).toHaveLength(3);
   });
 });

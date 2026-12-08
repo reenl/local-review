@@ -20,6 +20,8 @@ pub use protocol::Judgment;
 pub use protocol::JudgmentKind;
 pub use protocol::LineComment;
 pub use protocol::MAX_PUSHED_MESSAGE_BYTES;
+pub use protocol::OpenReviewClient;
+pub use protocol::ReviewClient;
 pub use protocol::ReviewComments;
 pub use protocol::Side;
 pub use protocol::WriteLineComment;

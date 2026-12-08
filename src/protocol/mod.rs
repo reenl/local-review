@@ -14,6 +14,8 @@ pub use generated::GenericComment;
 pub use generated::Judgment;
 pub use generated::JudgmentKind;
 pub use generated::LineComment;
+pub use generated::OpenReviewClient;
+pub use generated::ReviewClient;
 pub use generated::ReviewComments;
 pub use generated::Side;
 pub use generated::WriteLineComment;
