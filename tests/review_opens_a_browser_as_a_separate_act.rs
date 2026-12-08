@@ -92,3 +92,22 @@ fn a_launcher_that_refuses_to_run_does_not_fail_the_review() -> TestResult {
     assert_eq!(review.wait()?.code(), Some(130));
     Ok(())
 }
+
+#[test]
+fn no_browser_or_display_still_announces_and_serves_the_review() -> TestResult {
+    let temporary = tempfile::tempdir()?;
+    repository::review_repository(temporary.path())?;
+    let (mut review, _) = harness::start_with_environment(
+        &[],
+        temporary.path(),
+        Some(""),
+        &[("DISPLAY", ""), ("WAYLAND_DISPLAY", "")],
+    )?;
+    assert!(review.origin.starts_with(LOCALHOST_PREFIX));
+    let page = reqwest::blocking::get(format!("{}/", review.origin))?;
+    assert_eq!(page.status().as_u16(), 200);
+    assert!(page.text()?.contains("./assets/index.js"));
+    review.interrupt()?;
+    assert_eq!(review.wait()?.code(), Some(130));
+    Ok(())
+}
