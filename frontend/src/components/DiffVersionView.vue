@@ -23,10 +23,29 @@ const collapsedFiles = ref(new Set<string>());
 const expandedContext = ref(new Map<string, { before: number; after: number }>());
 
 watch(
-  () => props.version.number,
-  () => {
-    reviewedFiles.value.clear();
-    collapsedFiles.value.clear();
+  () => props.version,
+  (current, previous) => {
+    if (current.number === previous.number) return;
+    const previousFiles = new Map(previous.files.map((file) => [file.path, file]));
+    const unchangedFiles = new Set(
+      current.files
+        .filter((file) => {
+          const before = previousFiles.get(file.path);
+          return (
+            before !== undefined &&
+            before.old_path === file.old_path &&
+            before.base_text === file.base_text &&
+            before.head_text === file.head_text
+          );
+        })
+        .map((file) => file.path),
+    );
+    for (const path of reviewedFiles.value) {
+      if (!unchangedFiles.has(path)) reviewedFiles.value.delete(path);
+    }
+    for (const path of collapsedFiles.value) {
+      if (!unchangedFiles.has(path)) collapsedFiles.value.delete(path);
+    }
     expandedContext.value.clear();
   },
 );

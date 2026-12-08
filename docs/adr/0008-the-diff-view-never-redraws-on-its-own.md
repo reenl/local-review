@@ -74,8 +74,10 @@ become **Outdated** against the new version.
   tab and survives layout switches. All row coordinates still come from Rust (ADR-0006).
 - Each file has an independent collapse control and a “Reviewed” checkbox. Checking it collapses
   the file; unchecking it reopens the file. Reopening a file through its header or the file tree
-  preserves the checkmark. Collapse and check state remain local to the open tab, survive layout
-  changes and clear when a different **Diff version** is displayed.
+  preserves the checkmark. Collapse and check state remain local to the open tab and survive layout
+  changes. Loading a new **Diff version** preserves both states for files with the same path, rename
+  origin, and Base/Head contents. Changed or renamed files clear their checkmark and reopen; removed
+  files lose their saved state.
 - The diff starts side by side: **Base** on the left, **Head** on the right, with a Unified option.
   Alignment groups changed rows between context rows without deriving or changing their line
   numbers. Both layouts use the same **Anchor**s and show each saved **Line comment** on its **Side**.
