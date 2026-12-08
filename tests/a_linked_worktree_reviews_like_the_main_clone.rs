@@ -8,8 +8,22 @@ mod repository;
 mod response;
 
 use std::error::Error;
+use std::path::Path;
 
 type TestResult = Result<(), Box<dyn Error>>;
+
+fn linked_worktree(
+    repo: &git2::Repository,
+    name: &str,
+    branch: &str,
+    directory: &Path,
+) -> TestResult {
+    let reference = repo.find_reference(&format!("refs/heads/{branch}"))?;
+    let mut options = git2::WorktreeAddOptions::new();
+    options.reference(Some(&reference));
+    repo.worktree(name, directory, Some(&options))?;
+    Ok(())
+}
 
 #[test]
 fn linked_worktrees_resolve_the_same_base_and_serve_the_same_diff_version_on_distinct_ports()
@@ -20,15 +34,10 @@ fn linked_worktrees_resolve_the_same_base_and_serve_the_same_diff_version_on_dis
     let head = repository::tip(&repo, "feature")?;
     repository::branch_at(&repo, "second-feature", head)?;
     repository::switch(&repo, "main")?;
-    let feature = repo.find_reference("refs/heads/feature")?;
-    let mut options = git2::WorktreeAddOptions::new();
-    options.reference(Some(&feature));
     let first = temporary.path().join("first");
     let second = temporary.path().join("second");
-    repo.worktree("first", &first, Some(&options))?;
-    let second_feature = repo.find_reference("refs/heads/second-feature")?;
-    options.reference(Some(&second_feature));
-    repo.worktree("second", &second, Some(&options))?;
+    linked_worktree(&repo, "first", "feature", &first)?;
+    linked_worktree(&repo, "second", "second-feature", &second)?;
     let base = repository::tip(&repo, "main")?;
     repo.reference("refs/remotes/origin/trunk", base, true, "origin trunk")?;
     repo.reference_symbolic(
@@ -80,11 +89,8 @@ fn a_linked_worktree_uses_its_own_base_configuration_from_a_subdirectory() -> Te
     let base = repository::tip(&repo, "main")?;
     repository::branch_at(&repo, "configured-base", base)?;
     repository::switch(&repo, "main")?;
-    let feature = repo.find_reference("refs/heads/feature")?;
-    let mut options = git2::WorktreeAddOptions::new();
-    options.reference(Some(&feature));
     let linked = temporary.path().join("linked");
-    repo.worktree("linked", &linked, Some(&options))?;
+    linked_worktree(&repo, "linked", "feature", &linked)?;
     repo.config()?.set_bool("extensions.worktreeConfig", true)?;
     repo.config()?.set_str("init.defaultBranch", "main")?;
     let linked_repo = git2::Repository::open(&linked)?;
