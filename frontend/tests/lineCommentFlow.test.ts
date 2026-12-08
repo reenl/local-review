@@ -99,7 +99,10 @@ it('captures a Line comment on the selected Side before asking the agent to fix 
   await wrapper.get('[data-action="fix-review-comments"]').trigger('click');
   await flushPromises();
   expect(judgments).toEqual([{ kind: JudgmentKind.FIX_REVIEW_COMMENTS }]);
-  expect(wrapper.get('[role="status"]').text()).toContain('Fix review comments requested');
+  expect(wrapper.get('[role="status"]').text()).toBe('Review complete');
+  expect(wrapper.get('[role="status"]').attributes('title')).toBe('Fix review comments requested');
+  expect(wrapper.find('#review-panel').exists()).toBe(false);
+  expect(wrapper.find('button.review-toggle').exists()).toBe(false);
   expect(wrapper.get('.diff-version').element).toBe(diff);
   expect(wrapper.get('.hunk').element.scrollLeft).toBe(120);
   expect(wrapper.get('.line-comment').element).toBe(lineComment);
@@ -269,7 +272,10 @@ it.each(['', 'Additional feedback.'])(
     expect(actions).toEqual(
       draft === '' ? ['Fix review comments'] : [draft, 'Fix review comments'],
     );
-    expect(wrapper.text()).toContain('Fix review comments requested');
+    expect(wrapper.get('[role="status"]').text()).toBe('Review complete');
+    expect(wrapper.get('[role="status"]').attributes('title')).toBe(
+      'Fix review comments requested',
+    );
     wrapper.unmount();
   },
 );
@@ -311,7 +317,10 @@ it('approves with no Review comments', async () => {
   await wrapper.get('[data-action="approve"]').trigger('click');
   await flushPromises();
   expect(judgments).toEqual([{ kind: JudgmentKind.APPROVE }]);
-  expect(wrapper.get('[role="status"]').text()).toContain('Review approved');
+  expect(wrapper.get('[role="status"]').text()).toBe('Review complete');
+  expect(wrapper.get('[role="status"]').attributes('title')).toBe('Review approved');
+  expect(wrapper.find('#review-panel').exists()).toBe(false);
+  expect(wrapper.find('button.review-toggle').exists()).toBe(false);
   expect(wrapper.get('.diff-version').element).toBe(diff);
   expect(wrapper.find('[data-action="approve"]').exists()).toBe(false);
   expect(wrapper.find('textarea').exists()).toBe(false);
@@ -356,7 +365,8 @@ it('sends a Generic comment draft with Fix review comments without selecting a l
   await wrapper.get('[data-action="fix-review-comments"]').trigger('click');
   await flushPromises();
   expect(actions).toEqual(['Explain the overall approach.', 'Fix review comments']);
-  expect(wrapper.text()).toContain('Fix review comments requested');
+  expect(wrapper.get('[role="status"]').text()).toBe('Review complete');
+  expect(wrapper.get('[role="status"]').attributes('title')).toBe('Fix review comments requested');
   expect(wrapper.get('.generic-comment').text()).toContain('Explain the overall approach.');
   expect(wrapper.find('#generic-comment').exists()).toBe(false);
   wrapper.unmount();

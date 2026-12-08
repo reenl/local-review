@@ -10,4 +10,5 @@ branched appears in your review as reversed changes to code you never touched.
 - Work merged into **Base** while you were reviewing never shows up as yours, and a **Head** that is
   behind **Base** still reviews cleanly.
 - Our diff will not match what a user sees from `git diff base head` in a terminal. This is
-  deliberate; the merge-base rule belongs in the UI so nobody treats it as a bug.
+  deliberate. The page identifies **Base**, **Head** and their commit IDs; it omits an explanatory
+  merge-base sentence to keep the code view compact. The CLI reports the merge-base commit ID.

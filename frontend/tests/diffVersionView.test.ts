@@ -53,6 +53,52 @@ function acrossTheWire(version: typeof workedExample) {
 }
 
 describe('the diff view', () => {
+  it('collapses reviewed files independently and keeps the checkmark when reopened', async () => {
+    const page = mount(DiffVersionView, {
+      props: { version: acrossTheWire(workedExample) },
+      attachTo: document.body,
+    });
+    const files = page.findAll('.file');
+    const first = files[0];
+    const second = files[1];
+    if (!first || !second) throw new Error('Expected two changed files');
+    const body = first.get('.file-body').element;
+    await first.get('input[type="checkbox"]').setValue(true);
+    expect(first.get('.file-body').isVisible()).toBe(false);
+    expect(second.get('.file-body').isVisible()).toBe(true);
+    expect(first.get('.file-toggle').attributes('aria-expanded')).toBe('false');
+    await first.get('.file-toggle').trigger('click');
+    expect(first.get('.file-body').isVisible()).toBe(true);
+    expect(first.get('.file-body').element).toBe(body);
+    expect((first.get('input').element as HTMLInputElement).checked).toBe(true);
+    await page.get('[data-layout="unified"]').trigger('click');
+    expect((first.get('input').element as HTMLInputElement).checked).toBe(true);
+    await first.get('.file-toggle').trigger('click');
+    await first.get('input').setValue(false);
+    expect(first.get('.file-body').isVisible()).toBe(true);
+    expect(first.get('.file-toggle').attributes('aria-expanded')).toBe('true');
+    page.unmount();
+  });
+
+  it('reopens a reviewed file through navigation and resets checks for a newer Diff version', async () => {
+    const page = mount(DiffVersionView, {
+      props: { version: acrossTheWire(workedExample) },
+      attachTo: document.body,
+    });
+    const first = page.get('.file');
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(first.element, 'scrollIntoView', { value: scrollIntoView });
+    await first.get('input').setValue(true);
+    await page.get('.files button').trigger('click');
+    expect(first.get('.file-body').isVisible()).toBe(true);
+    expect((first.get('input').element as HTMLInputElement).checked).toBe(true);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+    await page.setProps({ version: { ...acrossTheWire(workedExample), number: 8 } });
+    expect((first.get('input').element as HTMLInputElement).checked).toBe(false);
+    expect(first.get('.file-body').isVisible()).toBe(true);
+    page.unmount();
+  });
+
   const wrapper = mount(DiffVersionView, { props: { version: acrossTheWire(workedExample) } });
 
   it.each([

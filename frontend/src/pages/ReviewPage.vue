@@ -120,6 +120,8 @@ async function finish(kind: JudgmentKind): Promise<void> {
     if (anchor.value !== null && draft.value.trim() !== '') await captureDraft();
     await captureGenericDraft();
     await takeJudgment(kind);
+    reviewPopover.value?.hidePopover();
+    reviewOpen.value = false;
     judgment.value = kind;
     if (reconnect !== null) clearTimeout(reconnect);
     socket?.close(1000);
@@ -164,14 +166,24 @@ onBeforeUnmount(() => {
         >Base {{ version.base_ref }}
         <code :title="version.base_oid">{{ version.base_oid.slice(0, 10) }}</code></span
       >
-      <span aria-hidden="true">→</span>
+      <span aria-hidden="true">←</span>
       <span
         >Head {{ version.head_ref }}
         <code :title="version.head_oid">{{ version.head_oid.slice(0, 10) }}</code></span
       >
       <span class="version-number">Diff version {{ version.number }}</span>
     </div>
+    <span
+      v-if="finished"
+      class="review-toggle review-complete"
+      role="status"
+      :title="
+        judgment === JudgmentKind.APPROVE ? 'Review approved' : 'Fix review comments requested'
+      "
+      >Review complete</span
+    >
     <button
+      v-else
       type="button"
       class="review-toggle"
       aria-haspopup="dialog"
@@ -184,10 +196,7 @@ onBeforeUnmount(() => {
       <span aria-hidden="true">▾</span>
     </button>
   </header>
-  <p v-if="version !== null" class="diff-rule">
-    Merge-base diff: changes from the common ancestor of Base and Head to Head.
-    <span v-if="version.base_guess">Base guessed from {{ version.base_guess }}.</span>
-  </p>
+  <p v-if="version?.base_guess" class="base-guess">Base guessed from {{ version.base_guess }}.</p>
   <p v-if="failure !== null && !reviewOpen" class="failure" role="alert">{{ failure }}</p>
   <p v-if="offer !== null && !finished" class="offer">
     A newer Diff version is available: {{ offer.number }}.
@@ -238,6 +247,17 @@ onBeforeUnmount(() => {
   </div>
   <p v-else-if="failure === null" class="loading">Opening your diff…</p>
   <section
+    v-if="finished && genericComments.length > 0"
+    class="completed-comments"
+    aria-label="Saved Generic comments"
+  >
+    <h2>Generic comments</h2>
+    <article v-for="(item, index) in genericComments" :key="index" class="generic-comment">
+      <p class="generic-comment-body">{{ item.body }}</p>
+    </article>
+  </section>
+  <section
+    v-if="!finished"
     id="review-panel"
     ref="reviewPopover"
     class="feedback-panel"
@@ -261,16 +281,6 @@ onBeforeUnmount(() => {
       </button>
     </div>
     <p v-if="failure !== null" class="failure" role="alert">{{ failure }}</p>
-    <div v-if="finished" class="review-outcome" role="status">
-      <template v-if="judgment === JudgmentKind.APPROVE">
-        <h3>Review approved</h3>
-        <p>Any Review comments are follow-up work. The terminal reports the push result.</p>
-      </template>
-      <template v-else>
-        <h3>Fix review comments requested</h3>
-        <p>Your Review comments have been sent to your agent.</p>
-      </template>
-    </div>
     <p v-if="captured.length === 0 && !finished" class="empty-feedback">
       Use a line number for feedback on code, or write a Generic comment below.
     </p>
@@ -323,15 +333,17 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.review-outcome {
-  border-left: 3px solid var(--accent);
-  padding-left: 1rem;
-  font-size: 0.85rem;
-  line-height: 1.6;
+.completed-comments {
+  margin: 0 1rem 1rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
 }
-.review-outcome h3 {
-  font-size: inherit;
+.completed-comments h2 {
+  font-size: 0.9rem;
 }
+
 .generic-comments {
   margin-top: 1.25rem;
 }

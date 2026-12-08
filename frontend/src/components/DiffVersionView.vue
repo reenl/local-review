@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import FileTree from './FileTree.vue';
 import DiffLine from './DiffLine.vue';
 import { highlightSource } from '../highlightSource';
@@ -18,6 +18,32 @@ const props = withDefaults(
 const emit = defineEmits<{ selectLine: [anchor: Anchor] }>();
 const selectedPath = ref<string | null>(null);
 const treeCollapsed = ref(false);
+const reviewedFiles = ref(new Set<string>());
+const collapsedFiles = ref(new Set<string>());
+
+watch(
+  () => props.version.number,
+  () => {
+    reviewedFiles.value.clear();
+    collapsedFiles.value.clear();
+  },
+);
+
+function toggleFile(path: string): void {
+  if (collapsedFiles.value.has(path)) collapsedFiles.value.delete(path);
+  else collapsedFiles.value.add(path);
+}
+
+function markReviewed(path: string, event: Event): void {
+  const input = event.currentTarget as HTMLInputElement;
+  if (input.checked) {
+    reviewedFiles.value.add(path);
+    collapsedFiles.value.add(path);
+  } else {
+    reviewedFiles.value.delete(path);
+    collapsedFiles.value.delete(path);
+  }
+}
 
 const layout = ref<'split' | 'unified'>('split');
 const selectionSide = ref<'Base' | 'Head' | null>(null);
@@ -111,6 +137,7 @@ function splitRows(rows: DiffRow[]): SplitRow[] {
 
 function navigateFile(index: number): void {
   selectedPath.value = props.version.files[index]?.path ?? null;
+  if (selectedPath.value !== null) collapsedFiles.value.delete(selectedPath.value);
   document.getElementById(`file-${index}`)?.scrollIntoView({ block: 'start' });
 }
 
@@ -178,65 +205,90 @@ function shown(number: number | undefined): string {
         class="file"
         :data-file="file.path"
       >
-        <h2>
-          <span v-if="file.old_path">{{ file.old_path }} → </span>{{ file.path }}
-        </h2>
-        <div v-if="layout === 'split' && file.hunks.length > 0" class="split-heading">
-          <span>Base</span><span>Head</span>
-        </div>
-        <p v-if="file.hunks.length === 0" class="no-hunks">No text hunks in this file.</p>
-        <div
-          v-for="(hunk, hunkIndex) in file.hunks"
-          :key="hunkIndex"
-          class="hunk"
-          :data-file="file.path"
-          :data-old-start="shown(hunk.old_start)"
-          :data-new-start="shown(hunk.new_start)"
-        >
-          <template v-if="layout === 'split'">
-            <div
-              v-for="(pair, pairIndex) in splitRows(hunk.rows)"
-              :key="pairIndex"
-              class="split-pair"
+        <header class="file-header">
+          <h2>
+            <button
+              type="button"
+              class="file-toggle"
+              :aria-expanded="!collapsedFiles.has(file.path)"
+              :aria-controls="`file-body-${index}`"
+              :aria-label="`${collapsedFiles.has(file.path) ? 'Expand' : 'Collapse'} ${file.path}`"
+              @click="toggleFile(file.path)"
             >
-              <div
-                v-for="(row, sideIndex) in [pair.base, pair.head]"
-                :key="sideIndex"
-                class="split-cell"
+              <span aria-hidden="true">{{ collapsedFiles.has(file.path) ? '▸' : '▾' }}</span>
+              <span
+                ><span v-if="file.old_path">{{ file.old_path }} → </span>{{ file.path }}</span
               >
-                <DiffLine
-                  v-if="row !== undefined"
-                  :row="row"
-                  :highlighted-line="
-                    highlightedLine(index, row, sideIndex === 0 ? Side.BASE : Side.HEAD)
-                  "
-                  :path="file.path"
-                  :version="version.number"
-                  :side="sideIndex === 0 ? Side.BASE : Side.HEAD"
-                  :disabled="disabled"
-                  :line-comments="lineComments"
-                  :selected-anchor="selectedAnchor"
-                  @select-line="emit('selectLine', $event)"
-                  ><template #editor><slot name="editor" /></template
-                ></DiffLine>
+            </button>
+          </h2>
+          <label class="reviewed-file">
+            <input
+              type="checkbox"
+              :checked="reviewedFiles.has(file.path)"
+              :aria-label="`Mark ${file.path} as reviewed`"
+              @change="markReviewed(file.path, $event)"
+            />
+            Reviewed
+          </label>
+        </header>
+        <div :id="`file-body-${index}`" v-show="!collapsedFiles.has(file.path)" class="file-body">
+          <div v-if="layout === 'split' && file.hunks.length > 0" class="split-heading">
+            <span>Base</span><span>Head</span>
+          </div>
+          <p v-if="file.hunks.length === 0" class="no-hunks">No text hunks in this file.</p>
+          <div
+            v-for="(hunk, hunkIndex) in file.hunks"
+            :key="hunkIndex"
+            class="hunk"
+            :data-file="file.path"
+            :data-old-start="shown(hunk.old_start)"
+            :data-new-start="shown(hunk.new_start)"
+          >
+            <template v-if="layout === 'split'">
+              <div
+                v-for="(pair, pairIndex) in splitRows(hunk.rows)"
+                :key="pairIndex"
+                class="split-pair"
+              >
+                <div
+                  v-for="(row, sideIndex) in [pair.base, pair.head]"
+                  :key="sideIndex"
+                  class="split-cell"
+                >
+                  <DiffLine
+                    v-if="row !== undefined"
+                    :row="row"
+                    :highlighted-line="
+                      highlightedLine(index, row, sideIndex === 0 ? Side.BASE : Side.HEAD)
+                    "
+                    :path="file.path"
+                    :version="version.number"
+                    :side="sideIndex === 0 ? Side.BASE : Side.HEAD"
+                    :disabled="disabled"
+                    :line-comments="lineComments"
+                    :selected-anchor="selectedAnchor"
+                    @select-line="emit('selectLine', $event)"
+                    ><template #editor><slot name="editor" /></template
+                  ></DiffLine>
+                </div>
               </div>
-            </div>
-          </template>
-          <template v-else>
-            <DiffLine
-              v-for="(row, rowIndex) in hunk.rows"
-              :key="rowIndex"
-              :row="row"
-              :highlighted-line="highlightedLine(index, row)"
-              :path="file.path"
-              :version="version.number"
-              :disabled="disabled"
-              :line-comments="lineComments"
-              :selected-anchor="selectedAnchor"
-              @select-line="emit('selectLine', $event)"
-              ><template #editor><slot name="editor" /></template
-            ></DiffLine>
-          </template>
+            </template>
+            <template v-else>
+              <DiffLine
+                v-for="(row, rowIndex) in hunk.rows"
+                :key="rowIndex"
+                :row="row"
+                :highlighted-line="highlightedLine(index, row)"
+                :path="file.path"
+                :version="version.number"
+                :disabled="disabled"
+                :line-comments="lineComments"
+                :selected-anchor="selectedAnchor"
+                @select-line="emit('selectLine', $event)"
+                ><template #editor><slot name="editor" /></template
+              ></DiffLine>
+            </template>
+          </div>
         </div>
       </section>
     </div>
@@ -355,13 +407,46 @@ function shown(number: number | undefined): string {
   overflow: hidden;
   scroll-margin-top: calc(var(--header-height) + 1rem);
 }
-.file h2 {
-  font-size: 0.8rem;
+.file-header {
+  display: flex;
+  align-items: center;
   background: var(--surface-raised);
-  margin: 0;
-  padding: 0.9rem 1rem;
   border-bottom: 1px solid var(--border);
+}
+.file h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.8rem;
+  margin: 0;
+}
+.file-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.9rem 1rem;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
   overflow-wrap: anywhere;
+}
+.reviewed-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 1rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.reviewed-file input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--accent);
 }
 .hunk {
   overflow-x: auto;

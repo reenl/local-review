@@ -67,7 +67,8 @@ describe('the page a Review session opens', () => {
     expect(host.textContent).toContain('line 1');
     expect(host.textContent).toContain('Base main');
     expect(host.textContent).toContain('Head feature');
-    expect(host.textContent).toContain('Merge-base diff: changes from the common ancestor');
+    expect(host.textContent).not.toContain('Merge-base diff:');
+    expect(host.querySelector('.review-pair [aria-hidden]')?.textContent).toBe('←');
     expect(host.textContent).toContain('Base guessed from main fallback.');
   });
 
