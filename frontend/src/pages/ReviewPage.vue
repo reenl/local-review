@@ -23,6 +23,9 @@ const failure = ref<string | null>(null);
 const offer = ref<DiffVersionOffer | null>(null);
 const version = ref<DiffVersion | null>(null);
 const captured = ref<LineComment[]>([]);
+const earlierLineComments = computed(() =>
+  captured.value.filter((item) => item.diff_version !== version.value?.number),
+);
 const genericComments = ref<GenericComment[]>([]);
 const genericDraft = ref('');
 const reviewCommentCount = computed(() => captured.value.length + genericComments.value.length);
@@ -224,7 +227,15 @@ onBeforeUnmount(() => {
       :disabled="version === null"
     >
       Review <span v-if="reviewCommentCount > 0" class="count">{{ reviewCommentCount }}</span>
-      <span aria-hidden="true">▾</span>
+      <svg
+        class="review-chevron"
+        viewBox="0 0 12 12"
+        fill="none"
+        stroke="currentColor"
+        aria-hidden="true"
+      >
+        <path d="m3 4.5 3 3 3-3" />
+      </svg>
     </button>
   </header>
   <p v-if="version?.base_guess" class="base-guess">Base guessed from {{ version.base_guess }}.</p>
@@ -291,6 +302,28 @@ onBeforeUnmount(() => {
   </div>
   <p v-else-if="failure === null" class="loading">Opening your diff…</p>
   <section
+    v-if="earlierLineComments.length > 0"
+    id="earlier-line-comments"
+    class="completed-comments earlier-line-comments"
+    aria-label="Line comments on earlier Diff versions"
+  >
+    <h2>Line comments on earlier Diff versions</h2>
+    <p class="empty-feedback">Saved against the code shown below, at their original coordinates.</p>
+    <article v-for="(item, index) in earlierLineComments" :key="index" class="earlier-line-comment">
+      <p class="anchor-position">
+        {{ item.anchor?.path }} · {{ item.anchor?.side === Side.BASE ? 'Base' : 'Head' }}
+        {{ item.anchor?.start_line === item.anchor?.end_line ? 'line' : 'lines' }}
+        {{ item.anchor?.start_line
+        }}<template v-if="item.anchor?.start_line !== item.anchor?.end_line"
+          >–{{ item.anchor?.end_line }}</template
+        >
+        · Diff version {{ item.diff_version }}
+      </p>
+      <blockquote>{{ item.quoted_text }}</blockquote>
+      <p class="line-comment-body">{{ item.body }}</p>
+    </article>
+  </section>
+  <section
     v-if="finished && genericComments.length > 0"
     class="completed-comments"
     aria-label="Saved Generic comments"
@@ -330,7 +363,14 @@ onBeforeUnmount(() => {
     </p>
     <p v-else-if="captured.length > 0" class="empty-feedback">
       {{ captured.length }} saved {{ captured.length === 1 ? 'Line comment' : 'Line comments' }} in
-      the diff.
+      total.
+      <a
+        v-if="earlierLineComments.length > 0"
+        href="#earlier-line-comments"
+        @click="reviewPopover?.hidePopover()"
+      >
+        View Line comments on earlier Diff versions
+      </a>
     </p>
     <div class="generic-comments">
       <article v-for="(item, index) in genericComments" :key="index" class="generic-comment">
@@ -382,6 +422,20 @@ onBeforeUnmount(() => {
 }
 .completed-comments h2 {
   font-size: 0.9rem;
+}
+
+.earlier-line-comment {
+  border-top: 1px solid var(--border);
+  padding-top: 1rem;
+}
+.earlier-line-comment blockquote {
+  margin: 0.75rem 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 2px solid var(--border);
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 
 .generic-comments {

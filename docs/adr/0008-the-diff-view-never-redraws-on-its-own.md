@@ -16,6 +16,10 @@ become **Outdated** against the new version.
 
 - A **Review session** can hold several numbered **Diff version**s, and each **Review comment** records
   the version it was written against — without that, "outdated" has no referent.
+- Saved **Line comment**s from earlier **Diff version**s remain readable below the diff with their
+  original **Anchor**, **Diff version**, and frozen quoted snippet, including when their file no longer
+  appears in the displayed diff. The review controls link to this section; their count includes these
+  saved **Review comment**s.
 - Closing a tab does not end a session; other connected tabs keep it live, and the client reconnects
   instantly. Only three missed pings with no client connected ends it, as **Interrupted**.
 - Each open page has its own client record and accepted **Diff version** in the **Review session**.
