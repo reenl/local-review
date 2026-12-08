@@ -177,7 +177,6 @@ describe('the page a Review session opens', () => {
               diff_version: 1,
               anchor: { path: 'notes/version-1.md', side: Side.HEAD, start_line: 1, end_line: 1 },
               quoted_text: 'line 1',
-              thread: undefined,
               display: undefined,
               body: 'Keep this behavior.',
             },
@@ -229,7 +228,6 @@ describe('the page a Review session opens', () => {
                 diff_version: 1,
                 anchor,
                 quoted_text: `line ${original}`,
-                thread: undefined,
                 body: `Note ${original}`,
                 display: {
                   diff_version: number,

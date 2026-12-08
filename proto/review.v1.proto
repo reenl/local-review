@@ -78,7 +78,6 @@ message LineComment {
   string body = 3;
   string quoted_text = 4;
   LineCommentDisplay display = 5;
-  ReviewThread thread = 6;
 }
 
 message LineCommentDisplay {
@@ -89,27 +88,6 @@ message LineCommentDisplay {
 
 message GenericComment {
   string body = 1;
-  ReviewThread thread = 2;
-}
-
-message ReviewThread {
-  int32 id = 1;
-  string author = 2;
-  repeated ReviewReply replies = 3;
-  bool resolved = 4;
-}
-
-message ReviewReply {
-  string author = 1;
-  string body = 2;
-}
-
-message WriteReviewReply {
-  string body = 1;
-}
-
-message ReviewThreadResolution {
-  bool resolved = 1;
 }
 
 message ReviewComments {

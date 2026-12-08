@@ -23,8 +23,3 @@ pub use generated::WriteLineComment;
 pub use http::bind;
 pub use http::serve;
 pub use ws::MAX_PUSHED_MESSAGE_BYTES;
-
-pub use generated::ReviewReply;
-pub use generated::ReviewThread;
-pub use generated::ReviewThreadResolution;
-pub use generated::WriteReviewReply;

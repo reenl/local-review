@@ -33,8 +33,8 @@ also end with no **Judgment** at all — see **Abandoned** and **Interrupted**.
 _Avoid_: Terminal act, Submit, finish, close, verdict
 
 **Approve**:
-A **Judgment** accepting the change as it stands: unresolved **Review thread**s become follow-up work
-rather than a demand on this branch.
+A **Judgment** accepting the change as it stands: every **Review comment** becomes follow-up work rather
+than a demand on this branch.
 _Avoid_: Approve pull request, LGTM, merge, ship
 
 **Fix review comments**:
@@ -91,17 +91,3 @@ _Avoid_: File-level review
 **Generic comment**:
 A **Review comment** about the **Review** itself, with no file and no line.
 _Avoid_: Review comment, General comment, summary comment, Global comment
-
-**Review thread**:
-A discussion started by one **Review comment**, followed by ordered **Reply** messages. It keeps the
-original **Review comment** and its context while the discussion continues.
-_Avoid_: Conversation, comment thread
-
-**Reply**:
-A follow-up message in a **Review thread**, sharing the original **Review comment**'s context.
-_Avoid_: Nested comment, response comment
-
-**Resolved**:
-A state of a **Review thread** that the reviewer considers addressed. It can be reopened and is
-independent of a **Review comment** being **Outdated** or a **Review session** receiving a **Judgment**.
-_Avoid_: Deleted, hidden, approved, outdated

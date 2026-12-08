@@ -1,6 +1,3 @@
-mod output;
-mod thread;
-
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::net::SocketAddr;
@@ -182,7 +179,6 @@ struct Feedback {
     outcome: Option<Outcome>,
     connected: bool,
     judged_version: Option<i32>,
-    last_thread_id: i32,
 }
 
 #[derive(Clone, Copy)]
@@ -201,8 +197,8 @@ pub enum FeedbackError {
         "the Line comment must name a displayed line, a Side, a Diff version and nonempty text"
     )]
     InvalidLineComment,
-    #[error("keep at least one unresolved Review thread before choosing Fix review comments")]
-    NoUnresolvedThreads,
+    #[error("write at least one Review comment before choosing Fix review comments")]
+    NoReviewComments,
     #[error("a Generic comment needs nonempty text")]
     EmptyGenericComment,
     #[error("the Review session could not read its feedback")]
@@ -213,12 +209,6 @@ pub enum FeedbackError {
     UnknownVersion,
     #[error("the requested Diff version does not exist")]
     InvalidDiffVersion,
-    #[error("a Reply needs nonempty text")]
-    EmptyReviewReply,
-    #[error("the Review thread does not exist")]
-    UnknownThread,
-    #[error("reopen the Review thread before replying")]
-    ResolvedThread,
 }
 
 pub struct Conclusion {
@@ -231,7 +221,7 @@ impl ReviewSession {
         &self,
         request: WriteLineComment,
     ) -> Result<LineComment, FeedbackError> {
-        let mut captured = self.capture_line_comment(request)?;
+        let captured = self.capture_line_comment(request)?;
         let mut feedback = self
             .feedback
             .lock()
@@ -239,7 +229,6 @@ impl ReviewSession {
         if feedback.outcome.is_some() {
             return Err(FeedbackError::Ended);
         }
-        captured.thread = Some(feedback.new_thread()?);
         feedback.line_comments.push(captured.clone());
         Ok(captured)
     }
@@ -294,7 +283,6 @@ impl ReviewSession {
             body: request.body.trim().to_owned(),
             quoted_text: selected.concat(),
             display: None,
-            thread: None,
         })
     }
 
@@ -315,7 +303,6 @@ impl ReviewSession {
         }
         let captured = GenericComment {
             body: body.to_owned(),
-            thread: Some(feedback.new_thread()?),
         };
         feedback.generic_comments.push(captured.clone());
         Ok(captured)
@@ -369,8 +356,11 @@ impl ReviewSession {
         if feedback.outcome.is_some() {
             return Err(FeedbackError::Ended);
         }
-        if matches!(outcome, Outcome::FixReviewComments) && !feedback.has_unresolved_threads() {
-            return Err(FeedbackError::NoUnresolvedThreads);
+        if matches!(outcome, Outcome::FixReviewComments)
+            && feedback.line_comments.is_empty()
+            && feedback.generic_comments.is_empty()
+        {
+            return Err(FeedbackError::NoReviewComments);
         }
         let number = judgment.diff_version.unwrap_or(FIRST_VERSION);
         if self.diff_version(VersionSelector::Number(number)).is_none() {
@@ -515,12 +505,12 @@ impl ReviewSession {
             Some(Outcome::Approve) => (
                 approved.as_str(),
                 0,
-                "Head is accepted. Unresolved Review threads below are follow-up work; they do not block this change.",
+                "Head is accepted. Any Review comments below are follow-up work; they do not block this change.",
             ),
             Some(Outcome::FixReviewComments) => (
                 "Fix review comments",
                 10,
-                "Revise Head to address the unresolved Review threads below.",
+                "Revise Head to address the Review comments below.",
             ),
             Some(Outcome::Interrupted) => (
                 "Interrupted",
@@ -547,7 +537,39 @@ impl ReviewSession {
             version.merge_base_oid,
             version.number
         );
-        output::write_review_comments(&mut markdown, &feedback);
+        if generic_count > 0 {
+            markdown.push_str("\n## Generic comments\n");
+            for captured in &feedback.generic_comments {
+                let _ = writeln!(markdown, "\n{}", captured.body);
+            }
+        }
+        let mut grouped: BTreeMap<&str, Vec<&LineComment>> = BTreeMap::new();
+        for captured in &feedback.line_comments {
+            if let Some(anchor) = &captured.anchor {
+                grouped.entry(&anchor.path).or_default().push(captured);
+            }
+        }
+        for (path, captured) in grouped {
+            let _ = writeln!(markdown, "\n## {}", inline_code(path));
+            for captured in captured {
+                if let Some(anchor) = &captured.anchor {
+                    let side = if anchor.side == i32::from(Side::Base) {
+                        "Base"
+                    } else {
+                        "Head"
+                    };
+                    let _ = writeln!(
+                        markdown,
+                        "\n### {side} lines {}–{} · Diff version {}\n",
+                        anchor.start_line, anchor.end_line, captured.diff_version
+                    );
+                    for line in captured.quoted_text.lines() {
+                        let _ = writeln!(markdown, "> {line}");
+                    }
+                    let _ = writeln!(markdown, "\n{}", captured.body);
+                }
+            }
+        }
         if let Some(url) = push.and_then(|report| report.compare_url) {
             let _ = writeln!(markdown, "\n[Open the compare page]({url})");
         }
