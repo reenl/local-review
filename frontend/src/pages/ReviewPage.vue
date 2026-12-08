@@ -30,12 +30,11 @@ const unplacedLineComments = computed(() =>
     (item) => version.value !== null && displayAnchor(item, version.value.number) === undefined,
   ),
 );
-watch(
-  () => unplacedLineComments.value.length,
-  (count, previous) => {
-    if (count > previous) sidebarOpen.value = true;
-  },
-);
+watch(unplacedLineComments, (items, previous) => {
+  const location = (item: LineComment): string => JSON.stringify([item.diff_version, item.anchor]);
+  const previousLocations = new Set(previous.map(location));
+  if (items.some((item) => !previousLocations.has(location(item)))) sidebarOpen.value = true;
+});
 const genericComments = ref<GenericComment[]>([]);
 const genericDraft = ref('');
 const reviewCommentCount = computed(() => captured.value.length + genericComments.value.length);

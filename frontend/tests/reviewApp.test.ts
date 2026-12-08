@@ -189,7 +189,7 @@ describe('the page a Review session opens', () => {
     lastOpenedSocket().push(socketFrame(DiffVersionOffer.encode({ number: 2 }).finish()));
     await nextTick();
     await page.get('[data-action="reload-code"]').trigger('click');
-    await vi.waitFor(() => expect(page.text()).toContain('notes/version-2.md'));
+    await vi.waitFor(() => expect(page.get('.version-number').text()).toBe('Diff version 2'));
     expect(page.text()).toContain('Keep this behavior.');
     const saved = page.get('[aria-label="Review comments"]');
     expect(saved.text()).toContain('notes/version-1.md');
@@ -202,6 +202,49 @@ describe('the page a Review session opens', () => {
     expect(saved.isVisible()).toBe(true);
     expect(saved.text()).toContain('Keep this behavior.');
     expect(page.get('.review-toggle .count').text()).toBe('1');
+    page.unmount();
+  });
+
+  it('opens the sidebar when a different Line comment loses its inline location', async () => {
+    vi.stubGlobal('fetch', async (url: string) => {
+      const number = url.endsWith('/2') ? 2 : 1;
+      return {
+        ok: true,
+        headers: { get: () => 'application/x-protobuf' },
+        arrayBuffer: async () =>
+          ReviewComments.encode({
+            line_comments: [1, 2].map((original) => {
+              const anchor = {
+                path: `notes/version-${original}.md`,
+                side: Side.HEAD,
+                start_line: 1,
+                end_line: 1,
+              };
+              return {
+                diff_version: 1,
+                anchor,
+                quoted_text: `line ${original}`,
+                body: `Note ${original}`,
+                display: {
+                  diff_version: number,
+                  anchor: original === number ? anchor : undefined,
+                  outdated: original !== number,
+                },
+              };
+            }),
+            generic_comments: [],
+          }).finish().buffer,
+      };
+    });
+    const page = await mountReviewPage();
+    await page.get('[aria-label="Hide review sidebar"]').trigger('click');
+    lastOpenedSocket().push(socketFrame(DiffVersionOffer.encode({ number: 2 }).finish()));
+    await nextTick();
+    await page.get('[data-action="reload-code"]').trigger('click');
+    await vi.waitFor(() => expect(page.get('.version-number').text()).toBe('Diff version 2'));
+    expect(page.get('[aria-label="Hide review sidebar"]').attributes('aria-expanded')).toBe('true');
+    expect(page.get('.diff-version .line-comment').text()).toContain('Note 2');
+    expect(page.get('#review-sidebar').text()).toContain('Note 1');
     page.unmount();
   });
 
