@@ -2,10 +2,12 @@ export class FakeSocket {
   static opened: FakeSocket[] = [];
 
   binaryType = '';
+  readonly url: string;
   closed: number[] = [];
   private readonly handlers = new Map<string, (event: { data: ArrayBuffer | string }) => void>();
 
-  constructor() {
+  constructor(url: string) {
+    this.url = url;
     FakeSocket.opened.push(this);
   }
 

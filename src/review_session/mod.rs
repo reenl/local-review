@@ -7,7 +7,8 @@ use std::time::Duration;
 use tokio::sync::watch;
 
 use crate::protocol::{
-    GenericComment, Judgment, JudgmentKind, LineComment, ReviewComments, Side, WriteLineComment,
+    GenericComment, Judgment, JudgmentKind, LineComment, ReviewClient, ReviewComments, Side,
+    WriteLineComment,
 };
 
 use crate::diff::DiffError;
@@ -17,6 +18,8 @@ use crate::protocol::DiffVersion;
 use crate::protocol::DiffVersionOffer;
 
 const FIRST_VERSION: i32 = 1;
+pub const LIVENESS_PING_INTERVAL: Duration = Duration::from_secs(5);
+pub const MISSED_PING_LIMIT: u32 = 3;
 
 #[derive(Clone, Copy)]
 pub enum VersionSelector {
@@ -125,8 +128,20 @@ impl ReviewSession {
 
 #[derive(Default)]
 struct ClientPresence {
-    count: usize,
+    records: BTreeMap<String, ClientState>,
+    next_id: u64,
     ever_connected: bool,
+}
+
+struct ClientState {
+    accepted_version: i32,
+    connections: usize,
+}
+
+impl ClientPresence {
+    fn connected(&self) -> bool {
+        self.records.values().any(|client| client.connections > 0)
+    }
 }
 
 #[derive(Default)]
@@ -161,6 +176,8 @@ pub enum FeedbackError {
     Unavailable,
     #[error("choose Approve or Fix review comments to finish this Review session")]
     InvalidJudgment,
+    #[error("the requested Diff version is not held by this Review session")]
+    UnknownVersion,
 }
 
 pub struct Conclusion {
@@ -294,29 +311,78 @@ impl ReviewSession {
         Ok(())
     }
 
-    pub fn client_connected(&self) {
+    pub fn open_client(
+        &self,
+        accepted_version: Option<i32>,
+    ) -> Result<ReviewClient, FeedbackError> {
+        let accepted_version = accepted_version.unwrap_or(self.latest);
+        if !self.versions.contains_key(&accepted_version) {
+            return Err(FeedbackError::UnknownVersion);
+        }
+        let feedback = self
+            .feedback
+            .lock()
+            .map_err(|_| FeedbackError::Unavailable)?;
+        if feedback.outcome.is_some() {
+            return Err(FeedbackError::Ended);
+        }
+        let mut id = String::new();
+        self.clients.send_modify(|presence| {
+            presence.next_id += 1;
+            id = presence.next_id.to_string();
+            presence.records.insert(
+                id.clone(),
+                ClientState {
+                    accepted_version,
+                    connections: 0,
+                },
+            );
+        });
+        Ok(ReviewClient {
+            id,
+            accepted_version,
+        })
+    }
+
+    pub fn client_version(&self, id: &str) -> Option<i32> {
+        self.clients
+            .borrow()
+            .records
+            .get(id)
+            .map(|client| client.accepted_version)
+    }
+
+    pub fn client_connected(&self, id: &str) {
         if let Ok(mut feedback) = self.feedback.lock() {
             feedback.connected = true;
         }
         self.clients.send_modify(|presence| {
-            presence.count += 1;
-            presence.ever_connected = true;
+            if let Some(client) = presence.records.get_mut(id) {
+                client.connections += 1;
+                presence.ever_connected = true;
+            }
         });
     }
 
-    pub fn client_disconnected(&self) {
-        self.clients
-            .send_modify(|presence| presence.count = presence.count.saturating_sub(1));
+    pub fn client_disconnected(&self, id: &str, missed_pings: bool) {
+        self.clients.send_modify(|presence| {
+            if let Some(client) = presence.records.get_mut(id) {
+                client.connections = client.connections.saturating_sub(1);
+            }
+        });
+        if missed_pings && !self.clients.borrow().connected() {
+            self.interrupt();
+        }
     }
 
     pub async fn disconnected(&self) {
         let mut clients = self.clients.subscribe();
         let _ = clients.wait_for(|presence| presence.ever_connected).await;
         loop {
-            let _ = clients.wait_for(|presence| presence.count == 0).await;
+            let _ = clients.wait_for(|presence| !presence.connected()).await;
             if tokio::time::timeout(
-                Duration::from_secs(30),
-                clients.wait_for(|presence| presence.count > 0),
+                LIVENESS_PING_INTERVAL * MISSED_PING_LIMIT,
+                clients.wait_for(ClientPresence::connected),
             )
             .await
             .is_err()

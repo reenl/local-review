@@ -16,6 +16,17 @@ become **Outdated** against the new version.
   the version it was written against — without that, "outdated" has no referent.
 - Closing a tab does not end a session; other connected tabs keep it live, and the client reconnects
   instantly. Only three missed pings with no client connected ends it, as **Interrupted**.
+- Each open page has its own client record and accepted **Diff version** in the **Review session**.
+  A socket reconnect reuses that record without fetching or replacing the displayed code or drafts.
+  A page reload opens a new client record and restores the numbered version from tab-scoped
+  `sessionStorage`; without a retained version it starts at the latest version. Separate pages have
+  separate records even when the browser copies tab storage. Saved **Review comment**s belong to
+  the session and are fetched again on reload; unsaved drafts remain in the open page only.
+- Liveness pings are sent every five seconds. Only a pong matching the most recent ping answers it;
+  other socket traffic does not. Three consecutive missed replies drop that socket. If another
+  client is connected the session continues. A clean disconnect of the last client leaves three
+  ping intervals (15 seconds) to reconnect; an already unresponsive last client has exhausted that
+  allowance. Before the first socket connects there is no disconnect deadline.
 - **Approve** and **Fix review comments** end the **Review session** while leaving its displayed
   **Diff version** open. File navigation and scroll position stay in place; saved **Review comment**s
   remain visible and become read-only. The review controls become a compact **Outcome** confirmation
