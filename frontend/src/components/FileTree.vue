@@ -88,6 +88,7 @@ const nodes = computed(() => {
 
 <style>
 .files {
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
   position: sticky;
   top: calc(var(--header-height) + 1rem);
   max-height: calc(100dvh - var(--header-height) - 2rem);
