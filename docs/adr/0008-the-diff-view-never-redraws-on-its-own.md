@@ -1,9 +1,11 @@
 # The diff view never redraws on its own
 
 A running **Review session** polls **Base** and **Head**, and the *only* thing it does when they move
-is show a banner saying a newer **Diff version** is available. Nothing re-renders until the reviewer
-clicks. Changing the ref pair is not an in-session change at all: the pair is fixed by the CLI
-invocation, and the UI displays it rather than offering pickers.
+is offer “Reload code” in the action bar when a newer **Diff version** is available. The action sits
+between the file tree toggle and the layout controls. It remains available until the reviewer clicks;
+there is no dismiss action or navigation back to an older **Diff version**. Nothing re-renders until
+the reviewer clicks. Changing the ref pair is not an in-session change at all: the pair is fixed by
+the CLI invocation, and the UI displays it rather than offering pickers.
 
 Live updating is the obvious feature for a modern diff UI, which is exactly why it needs recording:
 mid-sentence the code under a reviewer can change, half-typed comments can move or vanish, and the

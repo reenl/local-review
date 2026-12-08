@@ -21,7 +21,6 @@ import { openReviewSocket } from '../reviewSocket';
 
 const failure = ref<string | null>(null);
 const offer = ref<DiffVersionOffer | null>(null);
-const declinedVersion = ref(0);
 const version = ref<DiffVersion | null>(null);
 const captured = ref<LineComment[]>([]);
 const genericComments = ref<GenericComment[]>([]);
@@ -50,8 +49,7 @@ function connect(): void {
   if (finished.value || unmounted) return;
   socket = openReviewSocket((incoming: DiffVersionOffer) => {
     const shown = version.value;
-    if (shown !== null && incoming.number > Math.max(shown.number, declinedVersion.value))
-      offer.value = incoming;
+    if (shown !== null && incoming.number > shown.number) offer.value = incoming;
   }, clientId);
   socket.addEventListener('open', () => {
     reconnectAttempt = 0;
@@ -63,11 +61,6 @@ function connect(): void {
       reconnect = setTimeout(connect, delay);
     }
   });
-}
-
-function declineVersion(): void {
-  declinedVersion.value = offer.value?.number ?? declinedVersion.value;
-  offer.value = null;
 }
 
 async function acceptVersion(): Promise<void> {
@@ -236,21 +229,6 @@ onBeforeUnmount(() => {
   </header>
   <p v-if="version?.base_guess" class="base-guess">Base guessed from {{ version.base_guess }}.</p>
   <p v-if="failure !== null && !reviewOpen" class="failure" role="alert">{{ failure }}</p>
-  <p v-if="offer !== null && !finished" class="offer">
-    A newer Diff version is available: {{ offer.number }}.
-    <button type="button" data-action="accept-version" :disabled="busy" @click="acceptVersion">
-      Show Diff version {{ offer.number }}
-    </button>
-    <button
-      type="button"
-      class="secondary"
-      data-action="decline-version"
-      :disabled="busy"
-      @click="declineVersion"
-    >
-      Keep Diff version {{ version?.number }}
-    </button>
-  </p>
   <div v-if="version !== null" class="workspace">
     <div class="diff-panel">
       <DiffVersionView
@@ -260,6 +238,22 @@ onBeforeUnmount(() => {
         :disabled="finished || busy || anchor !== null"
         @select-line="selectLine"
       >
+        <template #actions>
+          <button
+            v-if="offer !== null && !finished"
+            type="button"
+            class="reload-code"
+            data-action="reload-code"
+            :title="`Load Diff version ${offer.number}`"
+            :disabled="busy"
+            @click="acceptVersion"
+          >
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
+              <path d="M16 8a6 6 0 1 0 0 4M16 3v5h-5" />
+            </svg>
+            Reload code
+          </button>
+        </template>
         <template #editor>
           <form v-if="anchor !== null" @submit.prevent="saveLineComment">
             <p class="anchor-position">

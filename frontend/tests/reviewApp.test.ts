@@ -129,13 +129,16 @@ describe('the page a Review session opens', () => {
     page.unmount();
   });
 
-  it('banners a newer Diff version and never redraws what it shows', async () => {
+  it('offers Reload code in the action bar without redrawing the diff', async () => {
     const host = await openReviewPage();
 
     lastOpenedSocket().push(socketFrame(DiffVersionOffer.encode({ number: 2 }).finish()));
     await nextTick();
 
-    expect(host.textContent).toContain('A newer Diff version is available: 2');
+    expect(host.querySelector('.diff-layout [data-action="reload-code"]')?.textContent).toContain(
+      'Reload code',
+    );
+    expect(host.querySelector('[data-action="decline-version"]')).toBeNull();
     expect(host.textContent).toContain('notes/version-1.md');
     expect(host.textContent).not.toContain('notes/version-2.md');
     expect(requested.selectors).toEqual([1]);
@@ -152,25 +155,24 @@ describe('the page a Review session opens', () => {
     await nextTick();
     expect(first.get('.diff-version').element).toBe(original);
     expect(requested.selectors).toEqual(['latest', 'latest']);
-    await second.get('[data-action="decline-version"]').trigger('click');
-    expect(second.text()).toContain('notes/version-1.md');
-    expect(second.find('.offer').exists()).toBe(false);
-    await first.get('[data-action="accept-version"]').trigger('click');
+    expect(second.get('[data-action="reload-code"]').text()).toContain('Reload code');
+    await first.get('[data-action="reload-code"]').trigger('click');
     await vi.waitFor(() => expect(first.text()).toContain('notes/version-2.md'));
-    expect(first.find('.offer').exists()).toBe(false);
+    expect(first.find('[data-action="reload-code"]').exists()).toBe(false);
     expect(second.text()).toContain('notes/version-1.md');
+    expect(second.find('[data-action="reload-code"]').exists()).toBe(true);
     expect(requested.selectors).toEqual(['latest', 'latest', 2]);
     first.unmount();
     second.unmount();
   });
 
-  it('banners nothing when the offer is the Diff version it already shows', async () => {
+  it('offers no reload when the Diff version is already displayed', async () => {
     const host = await openReviewPage();
 
     lastOpenedSocket().push(socketFrame(DiffVersionOffer.encode({ number: 1 }).finish()));
     await nextTick();
 
-    expect(host.textContent).not.toContain('newer Diff version');
+    expect(host.querySelector('[data-action="reload-code"]')).toBeNull();
     expect(requested.selectors).toEqual([1]);
   });
 

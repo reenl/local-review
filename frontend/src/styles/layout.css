@@ -266,8 +266,7 @@ textarea:focus {
   font-size: 0.7rem;
   margin-bottom: 0;
 }
-.failure,
-.offer {
+.failure {
   margin: 1.5rem 2rem;
   padding: 1rem;
   background: var(--warning);

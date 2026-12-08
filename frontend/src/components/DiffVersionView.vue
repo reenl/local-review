@@ -245,6 +245,7 @@ function shown(number: number | undefined): string {
           </svg>
         </button>
 
+        <slot name="actions" />
         <div class="layout-group" role="group" aria-label="Diff layout">
           <button
             type="button"
@@ -445,7 +446,8 @@ function shown(number: number | undefined): string {
 }
 .diff-layout {
   margin-bottom: 0.75rem;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 0.35rem;
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
@@ -459,7 +461,14 @@ function shown(number: number | undefined): string {
   padding: 0;
 }
 .diff-layout .tree-toggle {
-  margin-right: auto;
+  justify-self: start;
+}
+.reload-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2rem;
+  padding: 0.35rem 0.65rem;
 }
 .diff-layout svg,
 .context-expand svg {
@@ -470,6 +479,8 @@ function shown(number: number | undefined): string {
   stroke-linejoin: round;
 }
 .layout-group {
+  grid-column: 3;
+  justify-self: end;
   display: flex;
   overflow: hidden;
   border: 1px solid var(--border);
