@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import FileTree from './FileTree.vue';
 import DiffLine from './DiffLine.vue';
+import DiffImage from './DiffImage.vue';
 import { highlightSource } from '../highlightSource';
 import { Side } from '../gen/review.v1';
 import type { Anchor, DiffFile, DiffRow, DiffVersion, LineComment } from '../gen/review.v1';
@@ -346,7 +347,21 @@ function shown(number: number | undefined): string {
           </label>
         </header>
         <div :id="`file-body-${index}`" v-show="!collapsedFiles.has(file.path)" class="file-body">
-          <p v-if="file.binary" class="no-hunks">Binary file.</p>
+          <div v-if="file.base_png.length || file.head_png.length" class="image-previews">
+            <DiffImage
+              v-if="file.base_png.length"
+              :png="file.base_png"
+              :path="file.old_path ?? file.path"
+              side="Base"
+            />
+            <DiffImage
+              v-if="file.head_png.length"
+              :png="file.head_png"
+              :path="file.path"
+              side="Head"
+            />
+          </div>
+          <p v-else-if="file.binary" class="no-hunks">Binary file.</p>
           <p
             v-if="file.base_mode && file.head_mode && file.base_mode !== file.head_mode"
             class="no-hunks"
@@ -597,6 +612,12 @@ function shown(number: number | undefined): string {
   align-items: center;
   background: var(--surface-raised);
   border-bottom: 1px solid var(--border);
+}
+.image-previews {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 1rem;
+  padding: 1rem;
 }
 .file-collapsed .file-header {
   border-bottom: 0;

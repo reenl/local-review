@@ -95,6 +95,8 @@ fn diff_file(change: git::ChangedFile) -> DiffFile {
         head_mode: change.head_mode,
         base_blob_oid: change.base_blob_oid,
         head_blob_oid: change.head_blob_oid,
+        base_png: change.base_png,
+        head_png: change.head_png,
     }
 }
 

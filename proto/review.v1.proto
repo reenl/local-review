@@ -40,6 +40,8 @@ message DiffFile {
   string head_blob_oid = 11;
   bool base_no_newline = 12;
   bool head_no_newline = 13;
+  bytes base_png = 14;
+  bytes head_png = 15;
 }
 
 message DiffVersion {

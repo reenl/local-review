@@ -15,6 +15,7 @@ use crate::diff::{DiffError, PushError, PushReport, ReviewPair};
 
 const RENAME_THRESHOLD: u16 = 50;
 const RENAME_LIMIT: usize = 200;
+const MAX_PNG_BYTES: usize = 5 * 1024 * 1024;
 
 #[derive(Clone, Copy)]
 pub enum RowKind {
@@ -58,6 +59,8 @@ pub struct ChangedFile {
     pub head_mode: u32,
     pub base_blob_oid: String,
     pub head_blob_oid: String,
+    pub base_png: Vec<u8>,
+    pub head_png: Vec<u8>,
 }
 
 pub fn open(directory: &Path) -> Result<Repository, DiffError> {
@@ -262,6 +265,8 @@ pub fn tree_diff(
                 head_mode: file.head_mode,
                 base_blob_oid: file.base_oid.to_string(),
                 head_blob_oid: file.head_oid.to_string(),
+                base_png: png_bytes(repository, file.base_oid)?,
+                head_png: png_bytes(repository, file.head_oid)?,
             })
         })
         .collect()
@@ -356,6 +361,23 @@ fn blob_text(repository: &Repository, oid: Oid) -> Result<String, DiffError> {
             reason: error.message().to_owned(),
         })?;
     Ok(String::from_utf8_lossy(blob.content()).into_owned())
+}
+
+fn png_bytes(repository: &Repository, oid: Oid) -> Result<Vec<u8>, DiffError> {
+    if oid.is_zero() {
+        return Ok(Vec::new());
+    }
+    let blob = repository
+        .find_blob(oid)
+        .map_err(|error| DiffError::UnreadableFile {
+            reason: error.message().to_owned(),
+        })?;
+    let content = blob.content();
+    if content.len() <= MAX_PNG_BYTES && content.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Ok(content.to_vec())
+    } else {
+        Ok(Vec::new())
+    }
 }
 
 fn diff_failed(error: &git2::Error) -> DiffError {
