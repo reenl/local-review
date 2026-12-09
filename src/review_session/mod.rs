@@ -6,6 +6,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::watch;
 
+#[cfg(test)]
+#[path = "../../tests/review_session/diff_versions_follow_the_reviewed_commits.rs"]
+mod tests;
+
 use crate::protocol::{
     GenericComment, Judgment, JudgmentKind, LineComment, ReviewClient, ReviewComments, Side,
     WriteLineComment,
@@ -139,7 +143,7 @@ impl ReviewSession {
         let Some(current) = self.diff_version(VersionSelector::Latest) else {
             return Ok(());
         };
-        if pair.base_oid == current.base_oid && pair.head_oid == current.head_oid {
+        if pair.merge_base_oid == current.merge_base_oid && pair.head_oid == current.head_oid {
             return Ok(());
         }
         let Some(number) = current.number.checked_add(1) else {

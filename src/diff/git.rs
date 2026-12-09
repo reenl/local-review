@@ -101,11 +101,17 @@ pub fn resolve_pair(
         Some(base) => (base.to_owned(), commit_of(&repository, base)?, None),
         None => default_base(&repository)?,
     };
+    let merge_base_oid =
+        merge_base(&repository, base_oid, head_oid)?.ok_or_else(|| DiffError::NoMergeBase {
+            base: base.clone(),
+            head: head.clone(),
+        })?;
     Ok(ReviewPair {
         base,
         head,
         base_oid: base_oid.to_string(),
         head_oid: head_oid.to_string(),
+        merge_base_oid: merge_base_oid.to_string(),
         base_guess,
         detached,
     })
