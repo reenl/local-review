@@ -336,30 +336,29 @@ fn a_last_line_without_a_newline_keeps_its_side_and_coordinate() -> TestResult {
 
 #[test]
 fn a_binary_file_is_named_without_lossy_text_or_line_coordinates() -> TestResult {
-    let temporary = tempfile::tempdir()?;
-    let repository = repository::review_repository(temporary.path())?;
-    std::fs::write(temporary.path().join("image.bin"), b"\0\xffimage")?;
-    repository::commit(&repository, repository::FEATURE, "a binary file")?;
-    let pair = [repository::FEATURE, repository::MAIN, "--no-open"];
-    let (mut review, _) = harness::start(&pair, temporary.path(), None)?;
-    let version = diff_version::fetch_diff_version(&review.origin, "latest")?;
-    let file = version
-        .files
-        .iter()
-        .find(|file| file.path == "image.bin")
-        .ok_or("the binary file did not arrive")?;
-    assert!(file.binary);
-    assert_eq!(file.base_text, "");
-    assert_eq!(file.head_text, "");
-    assert!(file.hunks.is_empty(), "unexpected hunks: {:?}", file.hunks);
-    assert!(
-        file.context_gaps.is_empty(),
-        "unexpected context_gaps: {:?}",
-        file.context_gaps
-    );
-    assert_eq!(file.base_mode, 0);
-    assert_eq!(file.head_mode, 0o100_644);
-    review.interrupt()?;
-    assert_eq!(review.wait()?.code(), Some(130));
-    Ok(())
+    review_change(
+        |path, _| {
+            std::fs::write(path.join("image.bin"), b"\0\xffimage")?;
+            Ok(())
+        },
+        |version| {
+            let file = version
+                .files
+                .iter()
+                .find(|file| file.path == "image.bin")
+                .ok_or("the binary file did not arrive")?;
+            assert!(file.binary);
+            assert_eq!(file.base_text, "");
+            assert_eq!(file.head_text, "");
+            assert!(file.hunks.is_empty(), "unexpected hunks: {:?}", file.hunks);
+            assert!(
+                file.context_gaps.is_empty(),
+                "unexpected context_gaps: {:?}",
+                file.context_gaps
+            );
+            assert_eq!(file.base_mode, 0);
+            assert_eq!(file.head_mode, 0o100_644);
+            Ok(())
+        },
+    )
 }
