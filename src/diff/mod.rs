@@ -33,6 +33,7 @@ pub enum DiffError {
     UnreadableFile { reason: String },
 }
 
+#[derive(Clone)]
 pub struct ReviewPair {
     pub base: String,
     pub head: String,
