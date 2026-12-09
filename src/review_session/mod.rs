@@ -48,10 +48,15 @@ pub struct ReviewSession {
     head_branch: Option<String>,
     pair: ReviewPair,
     address: SocketAddr,
-    versions: Mutex<BTreeMap<i32, Arc<DiffVersion>>>,
+    versions: Mutex<BTreeMap<i32, RecordedVersion>>,
     feedback: Mutex<Feedback>,
     shutdown: watch::Sender<bool>,
     clients: watch::Sender<ClientPresence>,
+}
+
+struct RecordedVersion {
+    pair: ReviewPair,
+    payload: Option<Arc<DiffVersion>>,
 }
 
 impl ReviewSession {
@@ -62,7 +67,13 @@ impl ReviewSession {
     ) -> Result<Self, DiffError> {
         let version = diff_version(directory, &pair, FIRST_VERSION)?;
         let mut versions = BTreeMap::new();
-        versions.insert(FIRST_VERSION, Arc::new(version));
+        versions.insert(
+            FIRST_VERSION,
+            RecordedVersion {
+                pair: pair.clone(),
+                payload: Some(Arc::new(version)),
+            },
+        );
         Ok(Self {
             latest: watch::channel(FIRST_VERSION).0,
             directory: directory.to_owned(),
@@ -81,7 +92,7 @@ impl ReviewSession {
     }
 
     pub fn version_announcement(&self) -> String {
-        let version = self.diff_version(VersionSelector::Latest);
+        let version = self.version_pair(*self.latest.borrow());
         let merge_base = version
             .as_ref()
             .map_or("", |version| version.merge_base_oid.as_str());
@@ -116,12 +127,26 @@ impl ReviewSession {
     }
 
     pub fn diff_version(&self, selector: VersionSelector) -> Option<Arc<DiffVersion>> {
-        let versions = self.versions.lock().ok()?;
+        let mut versions = self.versions.lock().ok()?;
         let number = match selector {
             VersionSelector::Latest => *self.latest.borrow(),
             VersionSelector::Number(number) => number,
         };
-        versions.get(&number).cloned()
+        let version = versions.get_mut(&number)?;
+        if version.payload.is_none() {
+            version.payload = Some(Arc::new(
+                diff_version(&self.directory, &version.pair, number).ok()?,
+            ));
+        }
+        version.payload.clone()
+    }
+
+    fn version_pair(&self, number: i32) -> Option<ReviewPair> {
+        self.versions
+            .lock()
+            .ok()?
+            .get(&number)
+            .map(|version| version.pair.clone())
     }
 
     pub fn offers(&self) -> watch::Receiver<i32> {
@@ -140,20 +165,29 @@ impl ReviewSession {
         let mut pair =
             crate::diff::resolve_pair(&self.directory, &self.pair.head, Some(&self.pair.base))?;
         pair.base_guess.clone_from(&self.pair.base_guess);
-        let Some(current) = self.diff_version(VersionSelector::Latest) else {
+        let Ok(mut versions) = self.versions.lock() else {
             return Ok(());
         };
-        if pair.merge_base_oid == current.merge_base_oid && pair.head_oid == current.head_oid {
-            return Ok(());
-        }
-        let Some(number) = current.number.checked_add(1) else {
+        let latest = *self.latest.borrow();
+        let Some(current) = versions.get(&latest) else {
             return Ok(());
         };
-        let version = diff_version(&self.directory, &pair, number)?;
-        if let Ok(mut versions) = self.versions.lock() {
-            versions.insert(number, Arc::new(version));
-            self.latest.send_replace(number);
+        if pair.merge_base_oid == current.pair.merge_base_oid
+            && pair.head_oid == current.pair.head_oid
+        {
+            return Ok(());
         }
+        let Some(number) = latest.checked_add(1) else {
+            return Ok(());
+        };
+        versions.insert(
+            number,
+            RecordedVersion {
+                pair,
+                payload: None,
+            },
+        );
+        self.latest.send_replace(number);
         Ok(())
     }
 }
@@ -328,7 +362,7 @@ impl ReviewSession {
     }
 
     pub fn review_comments_at(&self, number: i32) -> Result<ReviewComments, FeedbackError> {
-        if self.diff_version(VersionSelector::Number(number)).is_none() {
+        if self.version_pair(number).is_none() {
             return Err(FeedbackError::InvalidDiffVersion);
         }
         let mut captured = self.review_comments()?;
@@ -371,7 +405,7 @@ impl ReviewSession {
             return Err(FeedbackError::NoReviewComments);
         }
         let number = judgment.diff_version.unwrap_or(FIRST_VERSION);
-        if self.diff_version(VersionSelector::Number(number)).is_none() {
+        if self.version_pair(number).is_none() {
             return Err(FeedbackError::InvalidJudgment);
         }
         feedback.judged_version = Some(number);
@@ -385,10 +419,7 @@ impl ReviewSession {
         accepted_version: Option<i32>,
     ) -> Result<ReviewClient, FeedbackError> {
         let accepted_version = accepted_version.unwrap_or(*self.latest.borrow());
-        if self
-            .diff_version(VersionSelector::Number(accepted_version))
-            .is_none()
-        {
+        if self.version_pair(accepted_version).is_none() {
             return Err(FeedbackError::UnknownVersion);
         }
         let feedback = self
@@ -421,7 +452,7 @@ impl ReviewSession {
         id: &str,
         number: i32,
     ) -> Result<ReviewClient, FeedbackError> {
-        if self.diff_version(VersionSelector::Number(number)).is_none() {
+        if self.version_pair(number).is_none() {
             return Err(FeedbackError::UnknownVersion);
         }
         let feedback = self
@@ -528,10 +559,9 @@ impl ReviewSession {
             .feedback
             .lock()
             .map_err(|_| FeedbackError::Unavailable)?;
+        let number = feedback.judged_version.unwrap_or(FIRST_VERSION);
         let version = self
-            .diff_version(VersionSelector::Number(
-                feedback.judged_version.unwrap_or(FIRST_VERSION),
-            ))
+            .version_pair(number)
             .ok_or(FeedbackError::Unavailable)?;
         let push = if matches!(feedback.outcome, Some(Outcome::Approve)) {
             Some(crate::diff::push_reviewed_head(
@@ -579,7 +609,7 @@ impl ReviewSession {
             self.pair.head,
             version.head_oid,
             version.merge_base_oid,
-            version.number
+            number
         );
         if generic_count > 0 {
             markdown.push_str("\n## Generic comments\n");

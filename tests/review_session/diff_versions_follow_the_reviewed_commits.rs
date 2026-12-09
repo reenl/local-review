@@ -168,3 +168,104 @@ async fn uncommitted_edits_leave_the_diff_version_and_offers_unchanged() -> Test
     assert!(session.diff_version(VersionSelector::Number(2)).is_none());
     Ok(())
 }
+
+#[tokio::test]
+async fn a_newer_diff_version_is_offered_without_reading_its_tree() -> TestResult {
+    let temporary = tempfile::tempdir()?;
+    let repository = repository::review_repository(temporary.path())?;
+    let session = start(temporary.path())?;
+    let offers = session.offers();
+    repository::write_file(temporary.path(), repository::PLAN_PATH, "a newer plan\n")?;
+    let head = repository::commit(&repository, repository::FEATURE, "a newer plan")?;
+    let tree = repository.find_commit(head)?.tree_id().to_string();
+    let (prefix, suffix) = tree.split_at(2);
+    let object = repository.path().join("objects").join(prefix).join(suffix);
+    let hidden = temporary.path().join("offered-tree");
+    std::fs::rename(&object, &hidden)?;
+
+    poll(&session).await;
+
+    assert_eq!(*offers.borrow(), 2);
+    let client = session.open_client(Some(2))?;
+    session.accept_diff_version(&client.id, 2)?;
+    poll(&session).await;
+    assert_eq!(*offers.borrow(), 2);
+    assert!(session.diff_version(VersionSelector::Number(2)).is_none());
+
+    std::fs::rename(&hidden, &object)?;
+    let fetched = session
+        .diff_version(VersionSelector::Number(2))
+        .ok_or("no fetched Diff version")?;
+    assert_eq!(fetched.head_oid, head.to_string());
+    assert_eq!(
+        fetched.files.first().ok_or("no changed file")?.head_text,
+        "a newer plan\n"
+    );
+
+    std::fs::rename(&object, &hidden)?;
+    assert_eq!(
+        session.diff_version(VersionSelector::Number(2)),
+        Some(fetched)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_first_fetch_uses_the_commits_recorded_when_the_diff_version_was_offered() -> TestResult
+{
+    let temporary = tempfile::tempdir()?;
+    let repository = repository::review_repository(temporary.path())?;
+    let session = start(temporary.path())?;
+    let original = session
+        .diff_version(VersionSelector::Number(1))
+        .ok_or("no initial Diff version")?;
+
+    repository::write_file(
+        temporary.path(),
+        repository::PLAN_PATH,
+        "the offered plan\n",
+    )?;
+    let offered_head = repository::commit(&repository, repository::FEATURE, "the offered plan")?;
+    poll(&session).await;
+    assert_eq!(*session.offers().borrow(), 2);
+
+    repository::switch(&repository, repository::MAIN)?;
+    repository::write_file(temporary.path(), "base.txt", "unrelated work\n")?;
+    let latest_base = repository::commit(&repository, repository::MAIN, "Base advances")?;
+    repository::switch(&repository, repository::FEATURE)?;
+    repository::write_file(temporary.path(), repository::PLAN_PATH, "the latest plan\n")?;
+    let latest_head = repository::commit(&repository, repository::FEATURE, "the latest plan")?;
+    poll(&session).await;
+    assert_eq!(*session.offers().borrow(), 3);
+
+    let offered = session
+        .diff_version(VersionSelector::Number(2))
+        .ok_or("no offered Diff version")?;
+    assert_eq!(offered.base_oid, original.base_oid);
+    assert_eq!(offered.head_oid, offered_head.to_string());
+    assert_eq!(offered.merge_base_oid, original.merge_base_oid);
+    assert_eq!(
+        offered.files.first().ok_or("no offered file")?.head_text,
+        "the offered plan\n"
+    );
+
+    let latest = session
+        .diff_version(VersionSelector::Latest)
+        .ok_or("no latest Diff version")?;
+    assert_eq!(latest.number, 3);
+    assert_eq!(latest.base_oid, latest_base.to_string());
+    assert_eq!(latest.head_oid, latest_head.to_string());
+    assert_eq!(
+        latest.files.first().ok_or("no latest file")?.head_text,
+        "the latest plan\n"
+    );
+    assert_eq!(
+        session.diff_version(VersionSelector::Number(1)),
+        Some(original)
+    );
+    assert_eq!(
+        session.diff_version(VersionSelector::Number(2)),
+        Some(offered)
+    );
+    Ok(())
+}
