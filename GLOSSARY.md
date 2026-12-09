@@ -74,7 +74,7 @@ _Avoid_: Stale, orphaned, resolved
 **Review comment**:
 A reviewer's note recorded during a **Review session**. Three kinds: **Line comment**, **File
 comment**, **Generic comment**.
-_Avoid_: Comment, Annotation, note, remark, feedback, thread
+_Avoid_: Comment, Annotation, note, remark, feedback
 
 Bare **Comment** is not this repo's word for a reviewer's note: the word belongs to a source comment,
 which ADR-0010 bans. Name the kind, or say **Review comment**.
@@ -91,3 +91,17 @@ _Avoid_: File-level review
 **Generic comment**:
 A **Review comment** about the **Review** itself, with no file and no line.
 _Avoid_: Review comment, General comment, summary comment, Global comment
+
+**Discussion thread**:
+A conversation within a **Review session**, containing a reviewer's question or **Review comment**
+and the replies to it.
+_Avoid_: Review comment, chat
+
+**Agent question**:
+A question in a **Discussion thread** addressed to the agent that opened the **Review session**.
+It requests an answer rather than a change to **Head**.
+_Avoid_: Review comment, change request
+
+**Agent reply**:
+An answer from the agent in a **Discussion thread**.
+_Avoid_: Review comment, Judgment
