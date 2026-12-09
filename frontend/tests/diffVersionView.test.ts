@@ -51,10 +51,113 @@ const workedExample = {
 };
 
 function acrossTheWire(version: typeof workedExample) {
-  return DiffVersion.decode(DiffVersion.encode(version).finish());
+  return DiffVersion.decode(DiffVersion.encode(DiffVersion.fromPartial(version)).finish());
 }
 
 describe('the diff view', () => {
+  it('names missing trailing newlines on their own Side without adding code rows', () => {
+    const version = DiffVersion.fromPartial({
+      ...workedExample,
+      files: [
+        {
+          path: 'last.txt',
+          old_path: 'before.txt',
+          base_text: 'same',
+          head_text: 'same',
+          base_no_newline: true,
+          head_no_newline: true,
+        },
+      ],
+    });
+    const page = mount(DiffVersionView, { props: { version } });
+    expect(page.get('.file-body').text()).toContain('Base has no trailing newline.');
+    expect(page.get('.file-body').text()).toContain('Head has no trailing newline.');
+    expect(page.find('.row').exists()).toBe(false);
+    page.unmount();
+  });
+  it('names a binary file without rendering bytes or Line comment controls', () => {
+    const version = DiffVersion.fromPartial({
+      ...workedExample,
+      files: [{ path: 'image.bin', binary: true, base_mode: 0, head_mode: 0o100644 }],
+    });
+    const page = mount(DiffVersionView, { props: { version } });
+    expect(page.get('.file-header').text()).toContain('Added');
+    expect(page.get('.file-body').text()).toBe('Binary file.');
+    expect(page.find('.row').exists()).toBe(false);
+    expect(page.find('[aria-label^="Write Line comment"]').exists()).toBe(false);
+    page.unmount();
+  });
+
+  it.each([
+    ['Added', 0, 0o100644, undefined],
+    ['Deleted', 0o100644, 0, undefined],
+    ['Renamed', 0o100644, 0o100644, 'before.txt'],
+  ])(
+    'shows an empty %s file without inventing code rows',
+    (label, base_mode, head_mode, old_path) => {
+      const version = DiffVersion.fromPartial({
+        ...workedExample,
+        files: [{ path: 'empty.txt', old_path, base_mode, head_mode }],
+      });
+      const page = mount(DiffVersionView, { props: { version } });
+      expect(page.get('.file-header').text()).toContain(label);
+      if (old_path) expect(page.get('.file-header').text()).toContain('before.txt → empty.txt');
+      expect(page.get('.file-body').text()).toBe('Empty file.');
+      expect(page.find('.row').exists()).toBe(false);
+      page.unmount();
+    },
+  );
+
+  it('shows a mode-only change with octal modes and no changed rows', () => {
+    const version = DiffVersion.fromPartial({
+      ...workedExample,
+      files: [
+        {
+          path: 'run',
+          base_text: 'run\n',
+          head_text: 'run\n',
+          base_mode: 0o100644,
+          head_mode: 0o100755,
+        },
+      ],
+    });
+    const page = mount(DiffVersionView, { props: { version } });
+    expect(page.get('.file-body').text()).toContain('Mode changed: 100644 → 100755');
+    expect(page.get('.file-body').text()).toContain('No text changes.');
+    expect(page.find('.row').exists()).toBe(false);
+    page.unmount();
+  });
+
+  it.each(['mode', 'binary content'] as const)(
+    'clears Reviewed when only %s changes',
+    async (change) => {
+      const version = DiffVersion.fromPartial({
+        ...workedExample,
+        files: [
+          {
+            path: 'file',
+            binary: change === 'binary content',
+            base_mode: 0o100644,
+            head_mode: 0o100644,
+            base_blob_oid: 'base',
+            head_blob_oid: 'head',
+          },
+        ],
+      });
+      const page = mount(DiffVersionView, { props: { version } });
+      await page.get('.file input').setValue(true);
+      const next = DiffVersion.fromPartial(version);
+      next.number++;
+      const file = next.files[0];
+      if (!file) throw new Error('Expected the file');
+      if (change === 'mode') file.head_mode = 0o100755;
+      else file.head_blob_oid = 'new binary content';
+      await page.setProps({ version: next });
+      expect((page.get('.file input').element as HTMLInputElement).checked).toBe(false);
+      expect(page.get('.file-body').isVisible()).toBe(true);
+      page.unmount();
+    },
+  );
   it('expands skipped context using the coordinates supplied by Rust in either layout', async () => {
     const version = acrossTheWire(workedExample);
     const file = version.files[0];

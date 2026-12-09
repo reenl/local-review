@@ -33,6 +33,15 @@ message DiffFile {
   string head_text = 4;
   optional string old_path = 5;
   repeated DiffContextGap context_gaps = 6;
+  bool binary = 7;
+  uint32 base_mode = 8;
+  uint32 head_mode = 9;
+  string base_blob_oid = 10;
+  string head_blob_oid = 11;
+  bool base_no_newline = 12;
+  bool head_no_newline = 13;
+  bytes base_png = 14;
+  bytes head_png = 15;
 }
 
 message DiffVersion {

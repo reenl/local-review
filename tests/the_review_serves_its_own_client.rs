@@ -30,12 +30,14 @@ fn the_review_serves_its_own_page_and_assets() -> TestResult {
         .send()?;
     assert_eq!(script.status().as_u16(), 200);
     assert_eq!(response::content_type(&script), "text/javascript");
+    let _ = script.bytes()?;
 
     let stylesheet = client
         .get(format!("{}/assets/style.css", review.origin))
         .send()?;
     assert_eq!(stylesheet.status().as_u16(), 200);
     assert_eq!(response::content_type(&stylesheet), "text/css");
+    let _ = stylesheet.bytes()?;
 
     for path in MISSING_ASSETS {
         let answer = client.get(format!("{}{path}", review.origin)).send()?;
