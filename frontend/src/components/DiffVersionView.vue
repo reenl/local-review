@@ -617,6 +617,9 @@ function shown(number: number | undefined): string {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
+  background-color: var(--surface);
+  background-image: repeating-conic-gradient(var(--border) 0% 25%, transparent 0% 50%);
+  background-size: 16px 16px;
 }
 .image-previews > .image-preview + .image-preview {
   border-left: 1px solid var(--border);

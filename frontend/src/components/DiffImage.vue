@@ -46,14 +46,12 @@ onBeforeUnmount(() => {
   display: grid;
   min-width: 0;
   margin: 0;
+  padding: 1rem;
   overflow: hidden;
 }
 a {
   display: grid;
   place-items: center;
-  background-color: var(--surface);
-  background-image: repeating-conic-gradient(var(--border) 0% 25%, transparent 0% 50%);
-  background-size: 16px 16px;
 }
 .no-hunks {
   display: grid;
