@@ -352,14 +352,12 @@ function shown(number: number | undefined): string {
               v-if="file.base_png.length || file.base_mode"
               :png="file.base_png"
               :path="file.old_path ?? file.path"
-              :show-side="Boolean(file.base_mode && file.head_mode)"
               side="Base"
             />
             <DiffImage
               v-if="file.head_png.length || file.head_mode"
               :png="file.head_png"
               :path="file.path"
-              :show-side="Boolean(file.base_mode && file.head_mode)"
               side="Head"
             />
           </div>
@@ -617,7 +615,8 @@ function shown(number: number | undefined): string {
 }
 .image-previews {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 1rem;
   padding: 1rem;
 }

@@ -5,7 +5,6 @@ const props = defineProps<{
   png: Uint8Array;
   path: string;
   side: 'Base' | 'Head';
-  showSide: boolean;
 }>();
 const source = ref('');
 const failed = ref(false);
@@ -28,8 +27,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <figure class="image-preview">
-    <figcaption v-if="showSide">{{ side }}</figcaption>
+  <figure class="image-preview" :aria-label="`${side}: ${path}`">
     <p v-if="failed || !png.length" class="no-hunks">Image preview unavailable.</p>
     <a
       v-else
@@ -45,17 +43,12 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .image-preview {
+  display: grid;
   min-width: 0;
   margin: 0;
   border: 1px solid var(--border);
   border-radius: 6px;
   overflow: hidden;
-}
-figcaption {
-  padding: 0.6rem 0.8rem;
-  color: var(--muted);
-  background: var(--surface-raised);
-  border-bottom: 1px solid var(--border);
 }
 a {
   display: grid;
@@ -64,6 +57,11 @@ a {
   background-color: var(--surface);
   background-image: repeating-conic-gradient(var(--border) 0% 25%, transparent 0% 50%);
   background-size: 16px 16px;
+}
+.no-hunks {
+  display: grid;
+  place-items: center;
+  margin: 0;
 }
 img {
   display: block;

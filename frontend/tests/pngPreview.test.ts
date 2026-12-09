@@ -39,7 +39,8 @@ it.each(['Base', 'Head'] as const)(
     });
     const page = mount(DiffVersionView, { props: { version } });
     const previews = page.findAll('.image-preview');
-    expect(previews.map((preview) => preview.get('figcaption').text())).toEqual(['Base', 'Head']);
+    expect(previews).toHaveLength(2);
+    expect(page.find('figcaption').exists()).toBe(false);
     expect(page.findAll('img')).toHaveLength(1);
     expect(page.get('img').attributes('alt')).toBe(`${side}: image.png`);
     expect(page.get('.image-preview .no-hunks').text()).toContain('Image preview unavailable.');
@@ -103,9 +104,7 @@ it.each([
     const page = mount(DiffVersionView, {
       props: { version: DiffVersion.decode(DiffVersion.encode(version).finish()) },
     });
-    expect(page.findAll('.image-preview figcaption').map((caption) => caption.text())).toEqual(
-      sides.length === 2 ? sides : [],
-    );
+    expect(page.find('figcaption').exists()).toBe(false);
     expect(page.findAll('img').map((img) => img.attributes('alt'))).toEqual(
       sides.map((side) => `${side}: image.png`),
     );
