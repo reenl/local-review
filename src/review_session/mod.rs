@@ -92,13 +92,14 @@ impl ReviewSession {
     }
 
     pub fn version_announcement(&self) -> String {
-        let version = self.version_pair(*self.latest.borrow());
+        let number = *self.latest.borrow();
+        let version = self.version_pair(number);
         let merge_base = version
             .as_ref()
             .map_or("", |version| version.merge_base_oid.as_str());
         format!(
             "Diff version {}: Base {} ({}); Head {} ({}); merge base {}",
-            *self.latest.borrow(),
+            number,
             self.pair.base,
             self.pair.base_oid,
             self.pair.head,
@@ -147,6 +148,10 @@ impl ReviewSession {
             .ok()?
             .get(&number)
             .map(|version| version.pair.clone())
+    }
+
+    fn cached_diff_version(&self, number: i32) -> Option<Arc<DiffVersion>> {
+        self.versions.lock().ok()?.get(&number)?.payload.clone()
     }
 
     pub fn offers(&self) -> watch::Receiver<i32> {
@@ -282,7 +287,7 @@ impl ReviewSession {
         let invalid = || FeedbackError::InvalidLineComment;
         let anchor = request.anchor.as_ref().ok_or_else(invalid)?;
         let version = self
-            .diff_version(VersionSelector::Number(request.diff_version))
+            .cached_diff_version(request.diff_version)
             .ok_or_else(invalid)?;
         let file = version
             .files
@@ -362,7 +367,7 @@ impl ReviewSession {
     }
 
     pub fn review_comments_at(&self, number: i32) -> Result<ReviewComments, FeedbackError> {
-        if self.version_pair(number).is_none() {
+        if self.cached_diff_version(number).is_none() {
             return Err(FeedbackError::InvalidDiffVersion);
         }
         let mut captured = self.review_comments()?;

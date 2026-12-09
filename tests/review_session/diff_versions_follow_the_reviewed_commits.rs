@@ -269,3 +269,35 @@ async fn the_first_fetch_uses_the_commits_recorded_when_the_diff_version_was_off
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn line_comments_use_only_fetched_diff_versions() -> TestResult {
+    let temporary = tempfile::tempdir()?;
+    let repository = repository::review_repository(temporary.path())?;
+    let session = start(temporary.path())?;
+    repository::write_file(temporary.path(), repository::PLAN_PATH, "a newer plan\n")?;
+    repository::commit(&repository, repository::FEATURE, "a newer plan")?;
+    poll(&session).await;
+
+    let request = crate::protocol::WriteLineComment {
+        diff_version: 2,
+        anchor: Some(crate::protocol::Anchor {
+            path: repository::PLAN_PATH.to_owned(),
+            side: crate::protocol::Side::Head.into(),
+            start_line: 1,
+            end_line: 1,
+        }),
+        body: "Clarify the plan".to_owned(),
+    };
+    assert!(session.write_line_comment(request.clone()).is_err());
+    assert!(session.review_comments_at(2).is_err());
+
+    let fetched = session
+        .diff_version(VersionSelector::Number(2))
+        .ok_or("no fetched Diff version")?;
+    assert_eq!(fetched.number, 2);
+    let captured = session.write_line_comment(request)?;
+    assert_eq!(captured.quoted_text, "a newer plan\n");
+    assert_eq!(session.review_comments_at(2)?.line_comments.len(), 1);
+    Ok(())
+}

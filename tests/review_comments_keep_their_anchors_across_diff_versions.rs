@@ -54,10 +54,14 @@ fn review_comments_keep_their_anchors_across_diff_versions() -> Result<(), Box<d
     )?;
     let deadline = Instant::now() + Duration::from_secs(5);
     let after = loop {
-        let response = client
-            .get(format!("{}/api/review-comment/2", review.origin))
+        let fetched = client
+            .get(format!("{}/api/diff-version/2", review.origin))
             .send()?;
-        if response.status().as_u16() == 200 {
+        if fetched.status().as_u16() == 200 {
+            let response = client
+                .get(format!("{}/api/review-comment/2", review.origin))
+                .send()?
+                .error_for_status()?;
             break ReviewComments::decode(response.bytes()?)?;
         }
         if Instant::now() >= deadline {
