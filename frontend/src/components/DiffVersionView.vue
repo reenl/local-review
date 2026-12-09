@@ -349,13 +349,13 @@ function shown(number: number | undefined): string {
         <div :id="`file-body-${index}`" v-show="!collapsedFiles.has(file.path)" class="file-body">
           <div v-if="file.base_png.length || file.head_png.length" class="image-previews">
             <DiffImage
-              v-if="file.base_png.length"
+              v-if="file.base_png.length || file.base_mode"
               :png="file.base_png"
               :path="file.old_path ?? file.path"
               side="Base"
             />
             <DiffImage
-              v-if="file.head_png.length"
+              v-if="file.head_png.length || file.head_mode"
               :png="file.head_png"
               :path="file.path"
               side="Head"

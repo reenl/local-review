@@ -20,6 +20,34 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it.each(['Base', 'Head'] as const)(
+  'keeps the other Side visible when only %s has a preview',
+  (side) => {
+    const png = Uint8Array.from([137, 80, 78, 71]);
+    const version = DiffVersion.fromPartial({
+      number: 1,
+      files: [
+        {
+          path: 'image.png',
+          binary: true,
+          base_mode: 0o100644,
+          head_mode: 0o100644,
+          base_png: side === 'Base' ? png : new Uint8Array(),
+          head_png: side === 'Head' ? png : new Uint8Array(),
+        },
+      ],
+    });
+    const page = mount(DiffVersionView, { props: { version } });
+    const previews = page.findAll('.image-preview');
+    expect(previews.map((preview) => preview.get('figcaption').text())).toEqual(['Base', 'Head']);
+    expect(page.findAll('img')).toHaveLength(1);
+    expect(page.get('img').attributes('alt')).toBe(`${side}: image.png`);
+    expect(page.get('.image-preview .no-hunks').text()).toContain('Image preview unavailable.');
+    page.unmount();
+    expect(revokeObjectURL).toHaveBeenCalledTimes(1);
+  },
+);
+
 it('falls back to a clear message when the image cannot be decoded', async () => {
   const version = DiffVersion.fromPartial({
     number: 1,

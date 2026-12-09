@@ -9,19 +9,23 @@ watch(
   () => props.png,
   (png) => {
     if (source.value) URL.revokeObjectURL(source.value);
-    source.value = URL.createObjectURL(new Blob([Uint8Array.from(png)], { type: 'image/png' }));
+    source.value = png.length
+      ? URL.createObjectURL(new Blob([Uint8Array.from(png)], { type: 'image/png' }))
+      : '';
     failed.value = false;
   },
   { immediate: true },
 );
 
-onBeforeUnmount(() => URL.revokeObjectURL(source.value));
+onBeforeUnmount(() => {
+  if (source.value) URL.revokeObjectURL(source.value);
+});
 </script>
 
 <template>
   <figure class="image-preview">
     <figcaption>{{ side }}</figcaption>
-    <p v-if="failed" class="no-hunks">Image preview unavailable.</p>
+    <p v-if="failed || !png.length" class="no-hunks">Image preview unavailable.</p>
     <a
       v-else
       :href="source"
