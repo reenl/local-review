@@ -93,6 +93,8 @@ it.each([
         {
           path: 'image.png',
           binary: true,
+          base_mode: base.length ? 0o100644 : 0,
+          head_mode: head.length ? 0o100644 : 0,
           base_png: Uint8Array.from(base),
           head_png: Uint8Array.from(head),
         },
@@ -102,7 +104,7 @@ it.each([
       props: { version: DiffVersion.decode(DiffVersion.encode(version).finish()) },
     });
     expect(page.findAll('.image-preview figcaption').map((caption) => caption.text())).toEqual(
-      sides,
+      sides.length === 2 ? sides : [],
     );
     expect(page.findAll('img').map((img) => img.attributes('alt'))).toEqual(
       sides.map((side) => `${side}: image.png`),

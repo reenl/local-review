@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue';
 
-const props = defineProps<{ png: Uint8Array; path: string; side: 'Base' | 'Head' }>();
+const props = defineProps<{
+  png: Uint8Array;
+  path: string;
+  side: 'Base' | 'Head';
+  showSide: boolean;
+}>();
 const source = ref('');
 const failed = ref(false);
 
@@ -24,7 +29,7 @@ onBeforeUnmount(() => {
 
 <template>
   <figure class="image-preview">
-    <figcaption>{{ side }}</figcaption>
+    <figcaption v-if="showSide">{{ side }}</figcaption>
     <p v-if="failed || !png.length" class="no-hunks">Image preview unavailable.</p>
     <a
       v-else
