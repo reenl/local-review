@@ -13,6 +13,9 @@ use git2::Repository;
 
 use crate::diff::{DiffError, PushError, PushReport, ReviewPair};
 
+const RENAME_THRESHOLD: u16 = 50;
+const RENAME_LIMIT: usize = 200;
+
 #[derive(Clone, Copy)]
 pub enum RowKind {
     Context,
@@ -39,6 +42,9 @@ struct PatchFile {
     base_oid: Oid,
     head_oid: Oid,
     hunks: Vec<PatchHunk>,
+    binary: bool,
+    base_mode: u32,
+    head_mode: u32,
 }
 
 pub struct ChangedFile {
@@ -47,6 +53,11 @@ pub struct ChangedFile {
     pub base_text: String,
     pub head_text: String,
     pub hunks: Vec<PatchHunk>,
+    pub binary: bool,
+    pub base_mode: u32,
+    pub head_mode: u32,
+    pub base_blob_oid: String,
+    pub head_blob_oid: String,
 }
 
 pub fn open(directory: &Path) -> Result<Repository, DiffError> {
@@ -178,7 +189,10 @@ pub fn tree_diff(
     let mut options = DiffOptions::new();
     options.context_lines(context_lines);
     let mut similarity = DiffFindOptions::new();
-    similarity.renames(true);
+    similarity
+        .renames(true)
+        .rename_threshold(RENAME_THRESHOLD)
+        .rename_limit(RENAME_LIMIT);
 
     let mut patch = repository
         .diff_tree_to_tree(Some(&base_tree), Some(&head_tree), Some(&mut options))
@@ -197,7 +211,12 @@ pub fn tree_diff(
                 }
                 None => false,
             },
-            None,
+            Some(&mut |_delta, _binary| {
+                if let Some(file) = files.borrow_mut().last_mut() {
+                    file.binary = true;
+                }
+                true
+            }),
             Some(&mut |_delta, hunk| {
                 let mut recorded = files.borrow_mut();
                 if let Some(file) = recorded.last_mut() {
@@ -227,9 +246,22 @@ pub fn tree_diff(
             Ok(ChangedFile {
                 path: file.path,
                 renamed_from: file.renamed_from,
-                base_text: blob_text(repository, file.base_oid)?,
-                head_text: blob_text(repository, file.head_oid)?,
+                base_text: if file.binary {
+                    String::new()
+                } else {
+                    blob_text(repository, file.base_oid)?
+                },
+                head_text: if file.binary {
+                    String::new()
+                } else {
+                    blob_text(repository, file.head_oid)?
+                },
                 hunks: file.hunks,
+                binary: file.binary,
+                base_mode: file.base_mode,
+                head_mode: file.head_mode,
+                base_blob_oid: file.base_oid.to_string(),
+                head_blob_oid: file.head_oid.to_string(),
             })
         })
         .collect()
@@ -263,6 +295,9 @@ fn patch_file(delta: &DiffDelta<'_>) -> Option<PatchFile> {
         base_oid: delta.old_file().id(),
         head_oid: delta.new_file().id(),
         hunks: Vec::new(),
+        binary: false,
+        base_mode: delta.old_file().mode().into(),
+        head_mode: delta.new_file().mode().into(),
     })
 }
 

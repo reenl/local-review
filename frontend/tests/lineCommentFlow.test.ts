@@ -17,7 +17,7 @@ vi.mock('../src/api/reviewClient', () => ({
   openReviewClient: async () => ({ id: 'tab-1', accepted_version: 1 }),
 }));
 
-const version = {
+const version = DiffVersion.fromPartial({
   number: 1,
   base_ref: 'main',
   head_ref: 'feature',
@@ -43,7 +43,7 @@ const version = {
       ],
     },
   ],
-};
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();

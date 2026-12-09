@@ -83,11 +83,18 @@ fn diff_file(change: git::ChangedFile) -> DiffFile {
     let context_gaps = context::gaps(&change);
     DiffFile {
         context_gaps,
+        base_no_newline: !change.base_text.is_empty() && !change.base_text.ends_with('\n'),
+        head_no_newline: !change.head_text.is_empty() && !change.head_text.ends_with('\n'),
         path: change.path,
         old_path: change.renamed_from,
         hunks: change.hunks.into_iter().map(diff_hunk).collect(),
         base_text: change.base_text,
         head_text: change.head_text,
+        binary: change.binary,
+        base_mode: change.base_mode,
+        head_mode: change.head_mode,
+        base_blob_oid: change.base_blob_oid,
+        head_blob_oid: change.head_blob_oid,
     }
 }
 

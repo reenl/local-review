@@ -34,6 +34,11 @@ watch(
           return (
             before !== undefined &&
             before.old_path === file.old_path &&
+            before.binary === file.binary &&
+            before.base_mode === file.base_mode &&
+            before.head_mode === file.head_mode &&
+            before.base_blob_oid === file.base_blob_oid &&
+            before.head_blob_oid === file.head_blob_oid &&
             before.base_text === file.base_text &&
             before.head_text === file.head_text
           );
@@ -323,6 +328,13 @@ function shown(number: number | undefined): string {
               >
             </button>
           </h2>
+          <span v-if="file.old_path" class="file-change">Renamed</span>
+          <span v-else-if="file.base_mode === 0 && file.head_mode !== 0" class="file-change"
+            >Added</span
+          >
+          <span v-else-if="file.head_mode === 0 && file.base_mode !== 0" class="file-change"
+            >Deleted</span
+          >
           <label class="reviewed-file">
             <input
               type="checkbox"
@@ -334,7 +346,17 @@ function shown(number: number | undefined): string {
           </label>
         </header>
         <div :id="`file-body-${index}`" v-show="!collapsedFiles.has(file.path)" class="file-body">
-          <p v-if="file.hunks.length === 0" class="no-hunks">No text hunks in this file.</p>
+          <p v-if="file.binary" class="no-hunks">Binary file.</p>
+          <p
+            v-if="file.base_mode && file.head_mode && file.base_mode !== file.head_mode"
+            class="no-hunks"
+          >
+            Mode changed: {{ file.base_mode.toString(8).padStart(6, '0') }} →
+            {{ file.head_mode.toString(8).padStart(6, '0') }}
+          </p>
+          <p v-if="!file.binary && file.hunks.length === 0" class="no-hunks">
+            {{ !file.base_text && !file.head_text ? 'Empty file.' : 'No text changes.' }}
+          </p>
           <template v-for="block in blocks(file)" :key="block.key">
             <div
               v-if="block.gap"
@@ -419,6 +441,8 @@ function shown(number: number | undefined): string {
               </template>
             </div>
           </template>
+          <p v-if="file.base_no_newline" class="no-hunks">Base has no trailing newline.</p>
+          <p v-if="file.head_no_newline" class="no-hunks">Head has no trailing newline.</p>
         </div>
       </section>
     </div>

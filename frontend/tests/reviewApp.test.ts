@@ -13,30 +13,31 @@ vi.mock('../src/api/reviewClient', () => ({
 }));
 
 vi.mock('../src/api/diffVersion', () => {
-  const versionAt = (number: number): DiffVersion => ({
-    number,
-    base_ref: 'main',
-    head_ref: 'feature',
-    base_guess: 'main fallback',
-    base_oid: 'test-base-oid',
-    head_oid: 'test-head-oid',
-    merge_base_oid: 'test-merge-base-oid',
-    files: [
-      {
-        path: `notes/version-${number}.md`,
-        hunks: [
-          {
-            old_start: 1,
-            new_start: 1,
-            rows: [{ old_line: 1, new_line: 1, side: Side.HEAD, text: `line ${number}` }],
-          },
-        ],
-        context_gaps: [],
-        base_text: '',
-        head_text: '',
-      },
-    ],
-  });
+  const versionAt = (number: number): DiffVersion =>
+    DiffVersion.fromPartial({
+      number,
+      base_ref: 'main',
+      head_ref: 'feature',
+      base_guess: 'main fallback',
+      base_oid: 'test-base-oid',
+      head_oid: 'test-head-oid',
+      merge_base_oid: 'test-merge-base-oid',
+      files: [
+        {
+          path: `notes/version-${number}.md`,
+          hunks: [
+            {
+              old_start: 1,
+              new_start: 1,
+              rows: [{ old_line: 1, new_line: 1, side: Side.HEAD, text: `line ${number}` }],
+            },
+          ],
+          context_gaps: [],
+          base_text: '',
+          head_text: '',
+        },
+      ],
+    });
 
   return {
     fetchDiffVersion: async (selector: VersionSelector) => {
