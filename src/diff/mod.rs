@@ -38,6 +38,7 @@ pub struct ReviewPair {
     pub head: String,
     pub base_oid: String,
     pub head_oid: String,
+    pub merge_base_oid: String,
     pub base_guess: Option<String>,
     pub detached: bool,
 }
@@ -58,13 +59,7 @@ pub fn diff_version(
     let repository = git::open(directory)?;
     let base_oid = git::commit_of(&repository, &pair.base_oid)?;
     let head_oid = git::commit_of(&repository, &pair.head_oid)?;
-    let merge_base = git::merge_base(&repository, base_oid, head_oid)?;
-    let Some(merge_base_oid) = merge_base else {
-        return Err(DiffError::NoMergeBase {
-            base: pair.base.clone(),
-            head: pair.head.clone(),
-        });
-    };
+    let merge_base_oid = git::commit_of(&repository, &pair.merge_base_oid)?;
     let change = git::tree_diff(&repository, merge_base_oid, head_oid, CONTEXT_LINES)?;
 
     Ok(DiffVersion {
