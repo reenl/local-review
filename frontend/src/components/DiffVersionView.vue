@@ -617,8 +617,9 @@ function shown(number: number | undefined): string {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  gap: 1rem;
-  padding: 1rem;
+}
+.image-previews > .image-preview + .image-preview {
+  border-left: 1px solid var(--border);
 }
 .file-collapsed .file-header {
   border-bottom: 0;
